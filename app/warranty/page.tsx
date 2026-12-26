@@ -1,250 +1,356 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
-  ShieldCheck,
-  ShieldAlert,
   Search,
+  ShieldCheck,
+  RefreshCw,
   Smartphone,
-  Calendar,
   User,
-  Receipt,
+  Phone,
+  Calendar,
+  FileText,
+  CheckCircle2,
+  Send,
+  X,
 } from 'lucide-react';
 
-interface WarrantyResult {
+interface WarrantyItem {
   id: string;
-  imei: string;
-  storage: string;
-  color: string;
-  warranty_months: number;
-  status: string;
-  models: {
-    brand: string;
-    name: string;
+  sell_price: number;
+  created_at: string;
+  sales: {
+    invoice_no: string;
+    customer_name: string;
+    customer_phone: string | null;
+    payment_method: string;
+    created_at: string;
   } | null;
-  sale_date?: string;
-  invoice_no?: string;
-  customer_name?: string;
-  customer_phone?: string;
+  phone_units: {
+    imei: string;
+    storage: string;
+    color: string;
+    models: {
+      brand: string;
+      name: string;
+    } | null;
+  } | null;
 }
 
 export default function WarrantyPage() {
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<WarrantyResult | null>(null);
-  const [error, setError] = useState('');
+  const [records, setRecords] = useState<WarrantyItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  async function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const q = query.trim();
-    if (!q) return;
-
+  async function loadWarrantyRecords() {
     setLoading(true);
-    setError('');
-    setResult(null);
+    const { data, error } = await supabase
+      .from('sale_items')
+      .select(
+        `
+        id,
+        sell_price,
+        created_at,
+        sales (
+          invoice_no,
+          customer_name,
+          customer_phone,
+          payment_method,
+          created_at
+        ),
+        phone_units (
+          imei,
+          storage,
+          color,
+          models (
+            brand,
+            name
+          )
+        )
+      `
+      )
+      .order('created_at', { ascending: false });
 
-    // 1. ស្វែងរកតាមលេខ IMEI ជាមុន
-    const { data: phoneData } = await supabase
-      .from('phone_units')
-      .select('*, models(brand, name)')
-      .eq('imei', q)
-      .maybeSingle();
-
-    if (phoneData) {
-      let saleInfo: Partial<WarrantyResult> = {};
-
-      // ស្វែងរកព័ត៌មានវិក្កយបត្រ បើទូរស័ព្ទនេះបានលក់រួច
-      const { data: saleItem } = await supabase
-        .from('sale_items')
-        .select('sales(invoice_no, customer_name, customer_phone, created_at)')
-        .eq('phone_unit_id', phoneData.id)
-        .order('id', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const sale = (saleItem as { sales?: { invoice_no?: string; customer_name?: string; customer_phone?: string; created_at?: string } } | null)?.sales;
-      if (sale) {
-        saleInfo = {
-          invoice_no: sale.invoice_no,
-          customer_name: sale.customer_name,
-          customer_phone: sale.customer_phone,
-          sale_date: sale.created_at,
-        };
-      }
-
-      setResult({
-        ...(phoneData as unknown as WarrantyResult),
-        ...saleInfo,
-      });
-      setLoading(false);
-      return;
+    if (!error && data) {
+      setRecords(data as unknown as WarrantyItem[]);
     }
-
-    // 2. បើរកតាម IMEI មិនឃើញ ស្វែងរកតាមលេខទូរស័ព្ទអតិថិជន
-    const { data: saleByPhone } = await supabase
-      .from('sales')
-      .select('invoice_no, customer_name, customer_phone, created_at, sale_items(phone_units(*, models(brand, name)))')
-      .eq('customer_phone', q)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (saleByPhone) {
-      const items = (saleByPhone as { sale_items?: Array<{ phone_units?: WarrantyResult }> }).sale_items;
-      const unit = items?.[0]?.phone_units;
-      if (unit) {
-        setResult({
-          ...unit,
-          invoice_no: saleByPhone.invoice_no,
-          customer_name: saleByPhone.customer_name,
-          customer_phone: saleByPhone.customer_phone,
-          sale_date: saleByPhone.created_at,
-        });
-        setLoading(false);
-        return;
-      }
-    }
-
-    setError('រកមិនឃើញព័ត៌មានទូរស័ព្ទ ឬលេខទូរស័ព្ទអតិថិជននេះទេ!');
     setLoading(false);
   }
 
-  function getWarrantyStatus(item: WarrantyResult) {
-    if (!item.sale_date) {
-      return {
-        isValid: true,
-        label: item.status === 'in_stock' ? 'មិនទាន់លក់ (នៅក្នុងស្តុក)' : 'គ្មានកាលបរិច្ឆេទលក់',
-        expiryText: `ធានារយៈពេល ${item.warranty_months || 12} ខែ ចាប់ពីថ្ងៃលក់`,
-        daysLeft: null as number | null,
-      };
+  useEffect(() => {
+    loadWarrantyRecords();
+  }, []);
+
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((r) => {
+      const imei = r.phone_units?.imei?.toLowerCase() || '';
+      const model = r.phone_units?.models
+        ? `${r.phone_units.models.brand} ${r.phone_units.models.name}`.toLowerCase()
+        : '';
+      const customer = r.sales?.customer_name?.toLowerCase() || '';
+      const phone = r.sales?.customer_phone?.toLowerCase() || '';
+      const invoice = r.sales?.invoice_no?.toLowerCase() || '';
+      return (
+        imei.includes(q) ||
+        model.includes(q) ||
+        customer.includes(q) ||
+        phone.includes(q) ||
+        invoice.includes(q)
+      );
+    });
+  }, [records, searchQuery]);
+
+  const formatDate = (dateStr?: string) => {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleDateString('km-KH', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+
+  async function handleSendWarrantyNotice(item: WarrantyItem) {
+    setNotifyingId(item.id);
+    setMessage(null);
+
+    try {
+      const modelName = item.phone_units?.models
+        ? `${item.phone_units.models.brand} ${item.phone_units.models.name}`
+        : 'ទូរស័ព្ទ';
+      const invoiceNo = item.sales?.invoice_no || '-';
+      const customerName = item.sales?.customer_name || 'អតិថិជនទូទៅ';
+      const customerPhone = item.sales?.customer_phone || '-';
+      const purchaseDate = formatDate(item.sales?.created_at || item.created_at);
+
+      const notes = [
+        '━━━━━━━━━━━━━━',
+        `🧾 វិក្កយបត្រ: ${invoiceNo}`,
+        `👤 អតិថិជន: ${customerName} (${customerPhone})`,
+        `📅 កាលបរិច្ឆេទទិញ: ${purchaseDate}`,
+        `🛡️ ស្ថានភាព: បានផ្ទៀងផ្ទាត់ការធានា`,
+      ].join('\n');
+
+      const res = await fetch('/api/telegram/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'sale',
+          title: `🛡️ ឆែកការធានា | ${modelName}`,
+          imei: item.phone_units?.imei || undefined,
+          storage: item.phone_units?.storage || undefined,
+          color: item.phone_units?.color || undefined,
+          sellPrice: Number(item.sell_price || 0),
+          notes,
+        }),
+      });
+
+      const data = await res.json();
+      if (data?.ok) {
+        setMessage({
+          type: 'success',
+          text: `បានផ្ញើព័ត៌មានធានា (${invoiceNo}) ចូល Telegram រួចរាល់!`,
+        });
+      } else {
+        setMessage({
+          type: 'error',
+          text: data?.error || 'មិនអាចផ្ញើដំណឹងធានាបានទេ',
+        });
+      }
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការផ្ញើដំណឹង';
+      setMessage({ type: 'error', text: errMsg });
+    } finally {
+      setNotifyingId(null);
     }
-
-    const soldDate = new Date(item.sale_date);
-    const months = Number(item.warranty_months || 12);
-    const expiryDate = new Date(soldDate);
-    expiryDate.setMonth(expiryDate.getMonth() + months);
-
-    const now = new Date();
-    const diffMs = expiryDate.getTime() - now.getTime();
-    const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-
-    return {
-      isValid: daysLeft > 0,
-      label: daysLeft > 0 ? 'នៅមានការធានា (Valid)' : 'ផុតការធានាហើយ (Expired)',
-      expiryText: expiryDate.toLocaleDateString('km-KH'),
-      daysLeft,
-    };
   }
 
-  const warranty = result ? getWarrantyStatus(result) : null;
-
   return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">ឆែកការធានា (Warranty)</h1>
-        <p className="text-sm text-slate-500">
-          វាយលេខ IMEI ឬលេខទូរស័ព្ទអតិថិជន ដើម្បីពិនិត្យសុពលភាពធានា
-        </p>
-      </div>
-
-      {/* Search Form */}
-      <form onSubmit={handleSearch} className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="បញ្ចូលលេខ IMEI ឬលេខទូរស័ព្ទភ្ញៀវ..."
-            className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-          />
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0b1322]">ឆែកការធានា (Warranty)</h1>
+          <p className="text-sm text-slate-500">
+            ស្វែងរកប្រវត្តិលក់ និងការធានាតាមលេខ IMEI លេខទូរស័ព្ទ ឬលេខវិក្កយបត្រ
+          </p>
         </div>
         <button
-          type="submit"
-          disabled={loading}
-          className="rounded-xl bg-slate-900 px-5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 transition"
+          type="button"
+          onClick={loadWarrantyRecords}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm w-fit"
         >
-          {loading ? 'កំពុងឆែក...' : 'ឆែកមើល'}
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>ធ្វើបច្ចុប្បន្នភាព</span>
         </button>
-      </form>
+      </div>
 
-      {/* Error Message */}
-      {error && (
-        <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
-      {/* Result Card */}
-      {result && warranty && (
-        <div className="rounded-2xl bg-white shadow-sm border border-slate-200 overflow-hidden">
-          <div
-            className={`p-5 flex items-center gap-3 ${
-              warranty.isValid
-                ? 'bg-emerald-50 text-emerald-800 border-b border-emerald-100'
-                : 'bg-red-50 text-red-800 border-b border-red-100'
-            }`}
+      {/* Alert */}
+      {message && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-xs ${
+            message.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span className="truncate">{message.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            className="rounded-lg p-1 opacity-70 hover:bg-black/5 shrink-0"
+            aria-label="បិទសារ"
           >
-            {warranty.isValid ? (
-              <ShieldCheck className="h-8 w-8 text-emerald-600 shrink-0" />
-            ) : (
-              <ShieldAlert className="h-8 w-8 text-red-600 shrink-0" />
-            )}
-            <div>
-              <h2 className="text-lg font-bold">{warranty.label}</h2>
-              <p className="text-xs opacity-90">
-                {warranty.daysLeft !== null
-                  ? warranty.daysLeft > 0
-                    ? `នៅសល់ ${warranty.daysLeft} ថ្ងៃទៀត (ផុតកំណត់: ${warranty.expiryText})`
-                    : `ផុតកំណត់កាលពីថ្ងៃទី ${warranty.expiryText}`
-                  : warranty.expiryText}
-              </p>
-            </div>
-          </div>
-
-          <div className="p-6 space-y-4 text-sm">
-            <div className="flex items-start gap-3">
-              <Smartphone className="h-5 w-5 text-slate-400 mt-0.5 shrink-0" />
-              <div>
-                <p className="text-xs text-slate-500">ម៉ូដែលទូរស័ព្ទ</p>
-                <p className="font-bold text-slate-900">
-                  {result.models ? `${result.models.brand} ${result.models.name}` : '-'} ({result.storage}
-                  {result.color ? ` • ${result.color}` : ''})
-                </p>
-                <p className="font-mono text-xs text-slate-500 mt-0.5">IMEI: {result.imei}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-slate-100">
-              <div className="flex items-start gap-3">
-                <User className="h-5 w-5 text-slate-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-xs text-slate-500">អតិថិជន</p>
-                  <p className="font-medium text-slate-900">
-                    {result.customer_name || '-'}
-                  </p>
-                  <p className="text-xs text-slate-500">{result.customer_phone || '-'}</p>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <Receipt className="h-5 w-5 text-slate-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-xs text-slate-500">វិក្កយបត្រ &amp; ថ្ងៃទិញ</p>
-                  <p className="font-medium text-slate-900">{result.invoice_no || '-'}</p>
-                  <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {result.sale_date
-                      ? new Date(result.sale_date).toLocaleDateString('km-KH')
-                      : '-'}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
+
+      {/* កាតសង្ខេប */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="rounded-2xl bg-[#0b1322] border border-[#d4af37]/40 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d4af37]/20 text-[#fceabb] shrink-0">
+            <ShieldCheck className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-slate-300">ទូរស័ព្ទលក់ចេញសរុប</p>
+            <p className="text-2xl font-bold text-[#fceabb]">
+              {loading ? '...' : records.length}{' '}
+              <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-slate-500">លទ្ធផលស្វែងរក</p>
+            <p className="text-2xl font-bold text-[#0b1322]">
+              {loading ? '...' : filteredRecords.length}{' '}
+              <span className="text-sm font-normal text-slate-400">កំណត់ត្រា</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ប្រអប់ស្វែងរក */}
+      <div className="relative">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="វាយ ឬស្កេន IMEI, លេខវិក្កយបត្រ, ឈ្មោះ ឬលេខទូរស័ព្ទភ្ញៀវ..."
+          className="w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 py-3 text-sm shadow-sm focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20 focus:outline-none transition"
+        />
+      </div>
+
+      {/* តារាងប្រវត្តិលក់ & ធានា */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
+          <FileText className="h-4 w-4 text-[#0b1322]" />
+          <h2 className="font-bold text-[#0b1322] text-sm">
+            បញ្ជីប្រវត្តិការធានា ({filteredRecords.length})
+          </h2>
+        </div>
+
+        {loading ? (
+          <p className="p-10 text-center text-sm text-slate-400">កំពុងទាញទិន្នន័យ...</p>
+        ) : filteredRecords.length === 0 ? (
+          <p className="p-10 text-center text-sm text-slate-400">
+            {searchQuery ? 'រកមិនឃើញទិន្នន័យត្រូវនឹងការស្វែងរកទេ' : 'មិនទាន់មានប្រវត្តិលក់នៅឡើយទេ'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-100">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">វិក្កយបត្រ</th>
+                  <th className="px-5 py-3 font-semibold">ម៉ូដែល / IMEI</th>
+                  <th className="px-5 py-3 font-semibold">អតិថិជន</th>
+                  <th className="px-5 py-3 font-semibold">កាលបរិច្ឆេទទិញ</th>
+                  <th className="px-5 py-3 font-semibold text-right">តម្លៃលក់</th>
+                  <th className="px-5 py-3 font-semibold text-right">Telegram</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredRecords.map((item) => {
+                  const modelName = item.phone_units?.models
+                    ? `${item.phone_units.models.brand} ${item.phone_units.models.name}`
+                    : 'ទូរស័ព្ទ';
+                  const isSending = notifyingId === item.id;
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50/80 transition">
+                      <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#0b1322]">
+                        {item.sales?.invoice_no || '-'}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <Smartphone className="h-4 w-4 text-[#b88b1e] shrink-0" />
+                          <div>
+                            <p className="font-bold text-[#0b1322] text-xs">{modelName}</p>
+                            <p className="text-[11px] font-mono text-slate-500">
+                              {item.phone_units?.imei || '-'}
+                              {item.phone_units?.storage ? ` • ${item.phone_units.storage}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs">
+                        <div className="flex items-center gap-1.5 text-slate-800 font-medium">
+                          <User className="h-3.5 w-3.5 text-slate-400" />
+                          <span>{item.sales?.customer_name || 'អតិថិជនទូទៅ'}</span>
+                        </div>
+                        {item.sales?.customer_phone && (
+                          <div className="flex items-center gap-1.5 text-slate-500 mt-0.5">
+                            <Phone className="h-3 w-3 text-slate-400" />
+                            <span>{item.sales.customer_phone}</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-slate-600">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                          <span>{formatDate(item.sales?.created_at || item.created_at)}</span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-bold text-[#b88b1e]">
+                        ${Number(item.sell_price || 0).toLocaleString()}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          disabled={isSending}
+                          onClick={() => handleSendWarrantyNotice(item)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b1322] border border-[#d4af37]/40 px-3 py-1.5 text-[11px] font-semibold text-[#fceabb] hover:bg-slate-800 disabled:opacity-50 transition"
+                        >
+                          <Send className="h-3 w-3 text-[#d4af37]" />
+                          <span>{isSending ? 'កំពុងផ្ញើ...' : 'ផ្ញើធានា'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

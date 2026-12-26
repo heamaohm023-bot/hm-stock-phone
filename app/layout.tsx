@@ -1,23 +1,30 @@
-import type { Metadata } from 'next';
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Kantumruy_Pro } from 'next/font/google';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
-  LayoutDashboard,
+  LayoutGrid,
   ShoppingCart,
   Smartphone,
-  Headphones,
   PlusCircle,
+  Headphones,
   ShieldCheck,
+  Menu,
+  X,
 } from 'lucide-react';
 import './globals.css';
 
-export const metadata: Metadata = {
-  title: 'ហាង ហ៊ា ម៉ៅ - HM Stock Phone',
-  description: 'ប្រព័ន្ធគ្រប់គ្រងស្តុកទូរស័ព្ទ និងការលក់ ហាង ហ៊ា ម៉ៅ',
-};
+const kantumruy = Kantumruy_Pro({
+  subsets: ['khmer', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-kantumruy',
+});
 
 const navItems = [
-  { href: '/', label: 'ទំព័រដើម', icon: LayoutDashboard },
-  { href: '/pos', label: 'លក់ចេញ', icon: ShoppingCart },
+  { href: '/', label: 'ទំព័រដើម', icon: LayoutGrid },
+  { href: '/pos', label: 'លក់ចេញ (POS)', icon: ShoppingCart },
   { href: '/stock', label: 'ស្តុក', icon: Smartphone },
   { href: '/stock-in', label: 'ទិញចូល', icon: PlusCircle },
   { href: '/accessories', label: 'គ្រឿងបន្លាស់', icon: Headphones },
@@ -29,90 +36,124 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return (
-    <html lang="km">
-      <body className="bg-slate-50 text-slate-900 antialiased">
-        <div className="flex min-h-screen flex-col md:flex-row">
-          {/* Desktop Sidebar */}
-          <aside className="hidden md:flex w-64 flex-col bg-slate-900 text-white p-4 shrink-0">
-            <div className="mb-8 px-2 flex items-center gap-3">
-              <img
-                src="/logo.jpg"
-                alt="ហាង ហ៊ា ម៉ៅ Logo"
-                className="h-12 w-12 rounded-full object-contain border-2 border-amber-400 bg-white p-0.5 shrink-0 shadow-sm"
-              />
-              <div>
-                <h1 className="text-lg font-bold leading-tight text-amber-400">
-                  ហាង ហ៊ា ម៉ៅ
-                </h1>
-                <p className="text-xs text-slate-400">HM Phone Shop</p>
-              </div>
-            </div>
-            <nav className="flex-1 space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition"
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
-            <div className="border-t border-slate-800 pt-4 px-2 text-xs text-slate-400">
-              hm-stock-phone v1.0
-            </div>
-          </aside>
+  const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-          {/* Mobile Top Header */}
-          <header className="md:hidden sticky top-0 z-20 flex items-center justify-between bg-slate-900 text-white px-4 py-3 shadow-sm">
-            <div className="flex items-center gap-2.5">
+  // បិទ Drawer ដោយស្វ័យប្រវត្តិពេលប្តូរទំព័រ
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  function renderNavContent() {
+    return (
+      <>
+        {/* Logo Header */}
+        <div className="flex items-center gap-3 px-5 py-6 border-b border-slate-800/70">
+          <img
+            src="/logo.jpg"
+            alt="HM Phone Shop Logo"
+            className="h-12 w-12 object-contain shrink-0 mix-blend-lighten"
+          />
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold leading-tight bg-gradient-to-b from-[#fceabb] via-[#d4af37] to-[#9a6f1d] bg-clip-text text-transparent truncate">
+              ហាង ហ៊ា ម៉ៅ
+            </h1>
+            <p className="text-[11px] font-medium tracking-wide text-[#c5a059]">
+              HM Phone Shop
+            </p>
+          </div>
+        </div>
+
+        {/* Menu */}
+        <nav className="flex-1 px-3 py-5 space-y-1.5 overflow-y-auto">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
+                  isActive
+                    ? 'bg-gradient-to-r from-[#d4af37]/20 to-transparent text-[#f0cf65] border-l-2 border-[#d4af37]'
+                    : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
+                }`}
+              >
+                <Icon
+                  className={`h-5 w-5 shrink-0 ${
+                    isActive ? 'text-[#d4af37]' : 'text-slate-400'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </>
+    );
+  }
+
+  return (
+    <html lang="km" className={kantumruy.variable}>
+      <body className="font-sans bg-[#f4f6f9] text-slate-900 antialiased overflow-x-hidden">
+        <div className="min-h-screen flex flex-col md:flex-row">
+          {/* Mobile Top Bar */}
+          <header className="sticky top-0 z-40 flex md:hidden items-center justify-between bg-[#0b1322] text-white px-4 py-3 border-b border-slate-800/70">
+            <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src="/logo.jpg"
-                alt="ហាង ហ៊ា ម៉ៅ Logo"
-                className="h-10 w-10 rounded-full object-contain border-2 border-amber-400 bg-white p-0.5 shrink-0"
+                alt="HM Phone Shop Logo"
+                className="h-9 w-9 object-contain shrink-0 mix-blend-lighten"
               />
-              <div>
-                <h1 className="text-base font-bold leading-tight text-amber-400">
+              <div className="min-w-0">
+                <p className="text-sm font-bold leading-tight bg-gradient-to-b from-[#fceabb] via-[#d4af37] to-[#9a6f1d] bg-clip-text text-transparent truncate">
                   ហាង ហ៊ា ម៉ៅ
-                </h1>
-                <p className="text-[11px] text-slate-400">HM Phone Shop</p>
+                </p>
+                <p className="text-[10px] text-[#c5a059]">HM Phone Shop</p>
               </div>
             </div>
-            <Link
-              href="/stock-in"
-              className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white"
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="បើក ឬបិទម៉ឺនុយ"
+              className="inline-flex items-center justify-center rounded-xl border border-[#d4af37]/40 bg-slate-900/70 p-2 text-[#f0cf65] hover:bg-slate-800 transition"
             >
-              <PlusCircle className="h-4 w-4" />
-              <span>ទិញចូល</span>
-            </Link>
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
           </header>
 
+          {/* Mobile Drawer Sidebar */}
+          {mobileMenuOpen && (
+            <div className="fixed inset-0 z-50 flex md:hidden">
+              <div
+                className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+              <aside className="relative z-10 w-72 max-w-[82vw] bg-[#0b1322] text-white flex flex-col border-r border-slate-800/60 shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="បិទម៉ឺនុយ"
+                  className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+                {renderNavContent()}
+              </aside>
+            </div>
+          )}
+
+          {/* Desktop Sidebar */}
+          <aside className="hidden md:flex w-64 shrink-0 bg-[#0b1322] text-white flex-col border-r border-slate-800/60">
+            {renderNavContent()}
+          </aside>
+
           {/* Main Content */}
-          <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-8">
+          <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8 overflow-x-hidden">
             {children}
           </main>
-
-          {/* Mobile Bottom Navigation */}
-          <nav className="md:hidden fixed bottom-0 left-0 right-0 z-20 flex items-center justify-around bg-white border-t border-slate-200 px-1 py-2 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
-            {navItems.slice(0, 5).map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="flex flex-col items-center gap-1 px-2 py-1 text-[10px] font-medium text-slate-600 hover:text-slate-900"
-                >
-                  <Icon className="h-5 w-5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
         </div>
       </body>
     </html>

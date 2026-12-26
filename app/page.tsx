@@ -1,75 +1,273 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { Smartphone, CheckCircle2, DollarSign } from 'lucide-react';
+import {
+  Smartphone,
+  ShoppingCart,
+  DollarSign,
+  PlusCircle,
+  TrendingUp,
+  ArrowRight,
+  Package,
+  Headphones,
+  ShieldCheck,
+  RefreshCw,
+} from 'lucide-react';
+
+interface RecentSale {
+  id: string;
+  invoice_no: string;
+  customer_name: string;
+  total_amount: number;
+  payment_method: string;
+  created_at: string;
+}
 
 export default function DashboardPage() {
-  const [inStock, setInStock] = useState(0);
-  const [soldCount, setSoldCount] = useState(0);
-  const [stockValue, setStockValue] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [inStockCount, setInStockCount] = useState(0);
+  const [stockValue, setStockValue] = useState(0);
+  const [todaySalesCount, setTodaySalesCount] = useState(0);
+  const [todayRevenue, setTodayRevenue] = useState(0);
+  const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
 
-  useEffect(() => {
-    async function loadSummary() {
-      const { data, error } = await supabase
+  async function loadDashboard() {
+    setLoading(true);
+    try {
+      // 1. ទាញទិន្នន័យស្តុកដែលនៅសល់ (in_stock)
+      const { data: stockData } = await supabase
         .from('phone_units')
-        .select('status, sell_price');
+        .select('sell_price')
+        .eq('status', 'in_stock');
 
-      if (!error && data) {
-        const available = data.filter((item) => item.status === 'in_stock');
-        const sold = data.filter((item) => item.status === 'sold');
-        setInStock(available.length);
-        setSoldCount(sold.length);
-        setStockValue(
-          available.reduce((sum, item) => sum + Number(item.sell_price || 0), 0)
-        );
+      if (stockData) {
+        setInStockCount(stockData.length);
+        const totalVal = stockData.reduce((sum, item) => sum + Number(item.sell_price || 0), 0);
+        setStockValue(totalVal);
       }
+
+      // 2. ទាញទិន្នន័យការលក់ថ្ងៃនេះ
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const { data: todaySales } = await supabase
+        .from('sales')
+        .select('total_amount')
+        .gte('created_at', today.toISOString());
+
+      if (todaySales) {
+        setTodaySalesCount(todaySales.length);
+        const rev = todaySales.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
+        setTodayRevenue(rev);
+      }
+
+      // 3. ទាញការលក់ថ្មីៗ 5 ចុងក្រោយ
+      const { data: latest } = await supabase
+        .from('sales')
+        .select('id, invoice_no, customer_name, total_amount, payment_method, created_at')
+        .order('created_at', { ascending: false })
+        .limit(5);
+
+      if (latest) {
+        setRecentSales(latest as RecentSale[]);
+      }
+    } catch {
+      // ទុកស្ងៀមបើតារាងមិនទាន់មានទិន្នន័យ
+    } finally {
       setLoading(false);
     }
+  }
 
-    loadSummary();
+  useEffect(() => {
+    loadDashboard();
   }, []);
+
+  const paymentLabel = (method: string) => {
+    switch (method) {
+      case 'cash':
+        return 'សាច់ប្រាក់';
+      case 'aba':
+        return 'ABA / KHQR';
+      case 'installment':
+        return 'បង់រំលស់';
+      default:
+        return 'ផ្សេងៗ';
+    }
+  };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">ផ្ទាំងគ្រប់គ្រង (Dashboard)</h1>
-        <p className="text-sm text-slate-500">សង្ខេបស្តុកទូរស័ព្ទបច្ចុប្បន្នរបស់ KH Store</p>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0b1322]">ទំព័រដើម (Dashboard)</h1>
+          <p className="text-sm text-slate-500">
+            សង្ខេបទិន្នន័យស្តុក និងការលក់ប្រចាំថ្ងៃរបស់ ហាង ហ៊ា ម៉ៅ
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>ធ្វើបច្ចុប្បន្នភាព</span>
+          </button>
+          <Link
+            href="/pos"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-5 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shadow-sm"
+          >
+            <ShoppingCart className="h-4 w-4 text-[#d4af37]" />
+            <span>ចូលលក់ចេញ (POS)</span>
+          </Link>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-xl bg-white p-6 shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-blue-50 text-blue-600">
+      {/* កាតសង្ខេប ៤ */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0b1322] text-[#d4af37] shrink-0">
             <Smartphone className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-sm text-slate-500">នៅក្នុងស្តុក (In Stock)</p>
-            <p className="text-2xl font-bold">{loading ? '...' : `${inStock} គ្រឿង`}</p>
+            <p className="text-xs font-medium text-slate-500">ទូរស័ព្ទក្នុងស្តុក</p>
+            <p className="text-2xl font-bold text-[#0b1322]">
+              {loading ? '...' : inStockCount} <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
+            </p>
           </div>
         </div>
 
-        <div className="rounded-xl bg-white p-6 shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="h-6 w-6" />
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d4af37]/15 text-[#9a6f1d] shrink-0">
+            <Package className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-sm text-slate-500">លក់រួច (Sold)</p>
-            <p className="text-2xl font-bold">{loading ? '...' : `${soldCount} គ្រឿង`}</p>
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-white p-6 shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-amber-50 text-amber-600">
-            <DollarSign className="h-6 w-6" />
-          </div>
-          <div>
-            <p className="text-sm text-slate-500">តម្លៃស្តុកសរុប (តម្លៃលក់)</p>
-            <p className="text-2xl font-bold">
+            <p className="text-xs font-medium text-slate-500">តម្លៃស្តុកសរុប</p>
+            <p className="text-2xl font-bold text-[#b88b1e]">
               {loading ? '...' : `$${stockValue.toLocaleString()}`}
             </p>
           </div>
         </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 shrink-0">
+            <TrendingUp className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-slate-500">លក់បានថ្ងៃនេះ</p>
+            <p className="text-2xl font-bold text-[#0b1322]">
+              {loading ? '...' : todaySalesCount} <span className="text-sm font-normal text-slate-400">វិក្កយបត្រ</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-[#0b1322] border border-[#d4af37]/40 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d4af37]/20 text-[#fceabb] shrink-0">
+            <DollarSign className="h-6 w-6" />
+          </div>
+          <div>
+            <p className="text-xs font-medium text-slate-300">ចំណូលថ្ងៃនេះ</p>
+            <p className="text-2xl font-bold text-[#fceabb]">
+              {loading ? '...' : `$${todayRevenue.toLocaleString()}`}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ប៊ូតុងផ្លូវកាត់ (Quick Actions) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <Link
+          href="/stock-in"
+          className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm hover:border-[#d4af37] hover:shadow-md transition flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <PlusCircle className="h-5 w-5 text-[#b88b1e]" />
+            <span className="text-sm font-bold text-[#0b1322]">ទិញចូល</span>
+          </div>
+          <ArrowRight className="h-4 w-4 text-slate-400" />
+        </Link>
+
+        <Link
+          href="/stock"
+          className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm hover:border-[#d4af37] hover:shadow-md transition flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <Smartphone className="h-5 w-5 text-[#0b1322]" />
+            <span className="text-sm font-bold text-[#0b1322]">មើលស្តុក</span>
+          </div>
+          <ArrowRight className="h-4 w-4 text-slate-400" />
+        </Link>
+
+        <Link
+          href="/accessories"
+          className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm hover:border-[#d4af37] hover:shadow-md transition flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <Headphones className="h-5 w-5 text-slate-600" />
+            <span className="text-sm font-bold text-[#0b1322]">គ្រឿងបន្លាស់</span>
+          </div>
+          <ArrowRight className="h-4 w-4 text-slate-400" />
+        </Link>
+
+        <Link
+          href="/warranty"
+          className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-sm hover:border-[#d4af37] hover:shadow-md transition flex items-center justify-between"
+        >
+          <div className="flex items-center gap-3">
+            <ShieldCheck className="h-5 w-5 text-emerald-600" />
+            <span className="text-sm font-bold text-[#0b1322]">ឆែកធានា</span>
+          </div>
+          <ArrowRight className="h-4 w-4 text-slate-400" />
+        </Link>
+      </div>
+
+      {/* តារាងការលក់ថ្មីៗ */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+          <h2 className="font-bold text-[#0b1322] text-sm">ការលក់ថ្មីៗ (5 ចុងក្រោយ)</h2>
+          <Link href="/pos" className="text-xs font-semibold text-[#9a6f1d] hover:underline">
+            ទៅទំព័រលក់ចេញ →
+          </Link>
+        </div>
+
+        {loading ? (
+          <p className="p-8 text-center text-sm text-slate-400">កំពុងទាញទិន្នន័យ...</p>
+        ) : recentSales.length === 0 ? (
+          <p className="p-8 text-center text-sm text-slate-400">មិនទាន់មានការលក់នៅឡើយទេ</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-100">
+                <tr>
+                  <th className="px-5 py-3 font-semibold">លេខវិក្កយបត្រ</th>
+                  <th className="px-5 py-3 font-semibold">អតិថិជន</th>
+                  <th className="px-5 py-3 font-semibold">វិធីទូទាត់</th>
+                  <th className="px-5 py-3 font-semibold text-right">សរុប</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {recentSales.map((sale) => (
+                  <tr key={sale.id} className="hover:bg-slate-50/80 transition">
+                    <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#0b1322]">
+                      {sale.invoice_no}
+                    </td>
+                    <td className="px-5 py-3.5 text-slate-700">{sale.customer_name}</td>
+                    <td className="px-5 py-3.5">
+                      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                        {paymentLabel(sale.payment_method)}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right font-bold text-[#b88b1e]">
+                      ${Number(sale.total_amount || 0).toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

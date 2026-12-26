@@ -1,55 +1,130 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   Headphones,
   Plus,
-  Minus,
+  RefreshCw,
   Search,
+  Layers,
   Package,
-  AlertTriangle,
+  DollarSign,
+  Minus,
+  Pencil,
   Trash2,
   X,
+  CheckCircle2,
+  Image as ImageIcon,
 } from 'lucide-react';
 
-interface AccessoryItem {
+interface Accessory {
   id: string;
   name: string;
   category: string;
-  cost_price: number;
+  brand?: string | null;
+  color?: string | null;
+  cost_price?: number;
   sell_price: number;
-  stock_qty: number;
-  min_alert: number;
+  quantity: number;
+  image_url?: string | null;
   created_at?: string;
 }
 
 const CATEGORIES = [
-  'ទាំងអស់',
-  'ស្រោមទូរស័ព្ទ',
-  'កញ្ចក់ការពារ',
-  'ខ្សែសាក',
-  'ក្បាលសាក',
-  'កាស (Earphones)',
+  'ស្រោមទូរស័ព្ទ (Case)',
+  'កញ្ចក់ការពារ / ហ្វីល',
+  'ក្បាលសាក (Adapter)',
+  'ខ្សែសាក (Cable)',
+  'កាស (Earphones / Buds)',
   'Power Bank',
+  'Speaker / បាស',
+  'នាឡិកា / ខ្សែនាឡិកា',
   'ផ្សេងៗ',
 ];
 
-export default function AccessoriesPage() {
-  const [items, setItems] = useState<AccessoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('ទាំងអស់');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [saving, setSaving] = useState(false);
+const BRANDS = [
+  'Apple',
+  'Samsung',
+  'Anker',
+  'Baseus',
+  'Ugreen',
+  'Remax',
+  'Hoco',
+  'WiWU',
+  'JBL',
+  'OPPO',
+  'vivo',
+  'HONOR',
+  'ផ្សេងៗ',
+];
 
-  // Form states
+const COLORS = [
+  // ពណ៌មូលដ្ឋាន (Basic)
+  'ខ្មៅ (Black)',
+  'ខ្មៅស្រអាប់ (Matte Black)',
+  'ស (White)',
+  'ថ្លា (Clear)',
+  'ថ្លា Matte (Clear Matte)',
+  'ប្រផេះ (Gray)',
+  'ប្រផេះចាស់ (Space Gray)',
+  'ទឹកប្រាក់ (Silver)',
+  'មាស (Gold)',
+  'មាសផ្កាឈូក (Rose Gold)',
+  'ទីតាញ៉ូមធម្មជាតិ (Natural Titanium)',
+  'ទីតាញ៉ូមខ្មៅ (Black Titanium)',
+  'ទីតាញ៉ូមស (White Titanium)',
+  'ទីតាញ៉ូមខ្សាច់ (Desert Titanium)',
+  // ពណ៌ខៀវ & បៃតង (Blue & Green)
+  'ខៀវ (Blue)',
+  'ខៀវចាស់ (Navy Blue)',
+  'ខៀវមេឃ (Sky Blue)',
+  'ខៀវទឹកប៊ិច (Dark Blue)',
+  'ខៀវទឹកសមុទ្រ (Teal / Sierra Blue)',
+  'បៃតង (Green)',
+  'បៃតងចាស់ (Alpine / Forest Green)',
+  'បៃតងខ្ចី (Mint Green)',
+  'បៃតងស្លឹកឈើ (Olive Green)',
+  // ពណ៌ក្តៅ & ផ្សេងៗ (Warm & Others)
+  'ក្រហម (Red)',
+  'ក្រហមឈាមជ្រូក (Burgundy / Wine Red)',
+  'ផ្កាឈូក (Pink)',
+  'ផ្កាឈូកខ្ចី (Baby Pink)',
+  'ស្វាយ (Purple)',
+  'ស្វាយខ្ចី (Lavender)',
+  'លឿង (Yellow)',
+  'ទឹកក្រូច (Orange)',
+  'ត្នោត (Brown)',
+  'ត្នោតខ្ចី / ក្រែម (Beige / Cream)',
+  'ចម្រុះពណ៌ (Multicolor)',
+  'ផ្សេងៗ (Other)',
+];
+
+export default function AccessoriesPage() {
+  const [items, setItems] = useState<Accessory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedBrand, setSelectedBrand] = useState('all');
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const [deleteTarget, setDeleteTarget] = useState<Accessory | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Modal បន្ថែម / កែ
+  const [showModal, setShowModal] = useState(false);
+  const [editingItem, setEditingItem] = useState<Accessory | null>(null);
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('ស្រោមទូរស័ព្ទ');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [brand, setBrand] = useState('');
+  const [color, setColor] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [sellPrice, setSellPrice] = useState('');
-  const [stockQty, setStockQty] = useState('10');
-  const [minAlert, setMinAlert] = useState('3');
+  const [quantity, setQuantity] = useState('1');
+  const [imageUrl, setImageUrl] = useState('');
+  const [imageBroken, setImageBroken] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   async function loadAccessories() {
     setLoading(true);
@@ -58,8 +133,10 @@ export default function AccessoriesPage() {
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (!error && data) {
-      setItems(data as AccessoryItem[]);
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+    } else if (data) {
+      setItems(data as Accessory[]);
     }
     setLoading(false);
   }
@@ -68,364 +145,870 @@ export default function AccessoriesPage() {
     loadAccessories();
   }, []);
 
-  async function handleAddAccessory(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setSaving(true);
+  useEffect(() => {
+    if (!message) return;
+    const t = setTimeout(() => setMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [message]);
 
-    const { error } = await supabase.from('accessories').insert([
-      {
-        name: name.trim(),
-        category,
-        cost_price: Number(costPrice) || 0,
-        sell_price: Number(sellPrice) || 0,
-        stock_qty: Number(stockQty) || 0,
-        min_alert: Number(minAlert) || 3,
-      },
-    ]);
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const matchCat = selectedCategory === 'all' || item.category === selectedCategory;
+      const itemBrand = (item.brand || '').trim();
+      const itemColor = (item.color || '').trim();
+      const matchBrand =
+        selectedBrand === 'all' || itemBrand.toLowerCase() === selectedBrand.toLowerCase();
+      const matchQuery =
+        !q ||
+        item.name.toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        itemBrand.toLowerCase().includes(q) ||
+        itemColor.toLowerCase().includes(q);
+      return matchCat && matchBrand && matchQuery;
+    });
+  }, [items, searchQuery, selectedCategory, selectedBrand]);
 
-    setSaving(false);
+  // គណនា KPI
+  const totalTypes = items.length;
+  const totalQty = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const totalValue = items.reduce(
+    (sum, item) => sum + Number(item.sell_price || 0) * Number(item.quantity || 0),
+    0
+  );
 
-    if (!error) {
-      setName('');
-      setCostPrice('');
-      setSellPrice('');
-      setStockQty('10');
-      setShowAddModal(false);
-      loadAccessories();
-    } else {
-      alert(`មានបញ្ហា: ${error.message}`);
+  function openAddModal() {
+    setEditingItem(null);
+    setName('');
+    setCategory(CATEGORIES[0]);
+    setBrand('');
+    setColor('');
+    setCostPrice('');
+    setSellPrice('');
+    setQuantity('1');
+    setImageUrl('');
+    setImageBroken(false);
+    setShowModal(true);
+  }
+
+  function openEditModal(item: Accessory) {
+    setEditingItem(item);
+    setName(item.name);
+    setCategory(item.category || CATEGORIES[0]);
+    setBrand(item.brand || '');
+    setColor(item.color || '');
+    setCostPrice(item.cost_price !== undefined ? String(item.cost_price) : '');
+    setSellPrice(String(item.sell_price ?? ''));
+    setQuantity(String(item.quantity ?? 0));
+    setImageUrl(item.image_url || '');
+    setImageBroken(false);
+    setShowModal(true);
+  }
+
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingImage(true);
+    setImageBroken(false);
+
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('accessories')
+        .upload(fileName, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage.from('accessories').getPublicUrl(fileName);
+      setImageUrl(data.publicUrl);
+      setMessage({ type: 'success', text: 'Upload រូបភាពគ្រឿងបន្លាស់បានជោគជ័យ!' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'មិនអាច Upload រូបភាពបានទេ';
+      setMessage({ type: 'error', text: msg });
+    } finally {
+      setUploadingImage(false);
     }
   }
 
-  async function updateQty(id: string, currentQty: number, delta: number) {
-    const newQty = Math.max(0, currentQty + delta);
-    // Update UI immediately for smooth UX
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !sellPrice) {
+      setMessage({ type: 'error', text: 'សូមបំពេញឈ្មោះ និងតម្លៃលក់!' });
+      return;
+    }
+
+    setSaving(true);
+    setMessage(null);
+
+    const payload = {
+      name: name.trim(),
+      category,
+      brand: brand.trim() || null,
+      color: color.trim() || null,
+      cost_price: Number(costPrice || 0),
+      sell_price: Number(sellPrice || 0),
+      quantity: Math.max(0, Number(quantity || 0)),
+      image_url: imageUrl.trim() || null,
+    };
+
+    try {
+      const result = editingItem
+        ? await supabase.from('accessories').update(payload).eq('id', editingItem.id)
+        : await supabase.from('accessories').insert(payload);
+
+      if (result.error) {
+        const e = result.error;
+        const fullMsg = [
+          e.message,
+          e.code ? `(code: ${e.code})` : '',
+          e.details ? `| ${e.details}` : '',
+          e.hint ? `| hint: ${e.hint}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        setMessage({
+          type: 'error',
+          text: fullMsg || JSON.stringify(result),
+        });
+        return;
+      }
+
+      if (editingItem) {
+        setBrokenIds((prev) => ({ ...prev, [editingItem.id]: false }));
+      }
+
+      // ផ្ញើដំណឹងចូល Telegram Topic: Stock ពេលបន្ថែមគ្រឿងបន្លាស់ថ្មី
+      if (!editingItem) {
+        try {
+          const notesParts = [
+            `ប្រភេទ: ${payload.category}`,
+            payload.brand ? `ប្រេន: ${payload.brand}` : null,
+            payload.cost_price > 0 ? `តម្លៃដើម: $${payload.cost_price.toLocaleString()}` : null,
+            `តម្លៃលក់: $${payload.sell_price.toLocaleString()}`,
+            `ស្តុកបច្ចុប្បន្ន: ${payload.quantity} ដុំ`,
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+          await fetch('/api/telegram/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              event: 'stock_in',
+              title: `${payload.name} (Accessories)`,
+              color: payload.color || undefined,
+              quantity: payload.quantity,
+              costPrice: payload.cost_price,
+              sellPrice: payload.sell_price,
+              notes: notesParts,
+            }),
+          });
+        } catch {
+          // មិនឱ្យរំខានការរក្សាទុកទេ បើ Telegram API មានបញ្ហា
+        }
+      }
+
+      setMessage({
+        type: 'success',
+        text: editingItem
+          ? `បានកែប្រែ "${payload.name}" រួចរាល់!`
+          : `បានបន្ថែម "${payload.name}" ចូលស្តុក!`,
+      });
+      setShowModal(false);
+      await loadAccessories();
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUpdateQty(item: Accessory, delta: number) {
+    const newQty = Math.max(0, Number(item.quantity || 0) + delta);
+    if (newQty === item.quantity) return;
+
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, stock_qty: newQty } : item))
+      prev.map((it) => (it.id === item.id ? { ...it, quantity: newQty } : it))
     );
 
     const { error } = await supabase
       .from('accessories')
-      .update({ stock_qty: newQty })
-      .eq('id', id);
+      .update({ quantity: newQty })
+      .eq('id', item.id);
 
     if (error) {
-      // Revert if failed
-      loadAccessories();
+      setMessage({ type: 'error', text: error.message });
+      await loadAccessories();
+      return;
+    }
+
+    // ផ្ញើដំណឹងចូល Telegram (បូក -> Stock, ដក -> Sales)
+    try {
+      const absDelta = Math.abs(delta);
+      const isSale = delta < 0;
+      const notesParts = [
+        `ប្រភេទ: ${item.category}`,
+        item.brand ? `ប្រេន: ${item.brand}` : null,
+        `ស្តុកនៅសល់: ${newQty} ដុំ (មុននេះ ${item.quantity} ដុំ)`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      await fetch('/api/telegram/notify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: isSale ? 'sale' : 'stock_in',
+          title: `${item.name} (Accessories)`,
+          color: item.color || undefined,
+          quantity: absDelta,
+          sellPrice: Number(item.sell_price || 0) * absDelta,
+          notes: notesParts,
+        }),
+      });
+    } catch {
+      // មិនឱ្យរំខានការកែស្តុកទេ បើ Telegram API មានបញ្ហា
     }
   }
 
-  async function handleDelete(id: string, itemName: string) {
-    if (!confirm(`តើបងពិតជាចង់លុប "${itemName}" មែនទេ?`)) return;
-    const { error } = await supabase.from('accessories').delete().eq('id', id);
-    if (!error) {
-      setItems((prev) => prev.filter((item) => item.id !== id));
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+
+    const { error } = await supabase.from('accessories').delete().eq('id', deleteTarget.id);
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+    } else {
+      setItems((prev) => prev.filter((it) => it.id !== deleteTarget.id));
+      setMessage({ type: 'success', text: `បានលុប "${deleteTarget.name}" រួចរាល់` });
     }
+
+    setDeleting(false);
+    setDeleteTarget(null);
   }
-
-  const filteredItems = items.filter((item) => {
-    const matchesSearch =
-      item.name?.toLowerCase().includes(search.toLowerCase()) ||
-      item.category?.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory =
-      selectedCategory === 'ទាំងអស់' || item.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  const totalProducts = items.length;
-  const totalQty = items.reduce((sum, item) => sum + Number(item.stock_qty || 0), 0);
-  const lowStockCount = items.filter(
-    (item) => Number(item.stock_qty || 0) <= Number(item.min_alert || 3)
-  ).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 pt-1 pb-8 min-w-0">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            ស្តុកគ្រឿងបន្លាស់ (Accessories)
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">
+            គ្រឿងបន្លាស់ (Accessories)
           </h1>
-          <p className="text-sm text-slate-500">
-            គ្រប់គ្រងស្រោមទូរស័ព្ទ កញ្ចក់ ខ្សែសាក ក្បាលសាក និងកាស
+          <p className="text-xs sm:text-sm text-slate-500">
+            គ្រប់គ្រងស្តុកស្រោម កញ្ចក់ការពារ ខ្សែសាក កាស និងគ្រឿងបន្លាស់របស់ ហាង ហ៊ា ម៉ៅ
           </p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 transition shadow-sm"
-        >
-          <Plus className="h-4 w-4" />
-          <span>បន្ថែមគ្រឿងបន្លាស់ថ្មី</span>
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={loadAccessories}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>ធ្វើបច្ចុប្បន្នភាព</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shadow-sm"
+          >
+            <Plus className="h-4 w-4 text-[#d4af37]" />
+            <span>បន្ថែមគ្រឿងបន្លាស់</span>
+          </button>
+        </div>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-xl bg-white p-5 shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-blue-50 text-blue-600">
-            <Headphones className="h-6 w-6" />
+      {/* Alert */}
+      {message && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-xs ${
+            message.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span className="truncate">{message.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMessage(null)}
+            className="rounded-lg p-1 opacity-70 hover:bg-black/5 shrink-0"
+            aria-label="បិទសារ"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-xs flex items-center gap-3.5">
+          <div className="h-11 w-11 rounded-xl bg-[#0b1322] flex items-center justify-center shrink-0">
+            <Layers className="h-5 w-5 text-[#d4af37]" />
           </div>
           <div>
             <p className="text-xs text-slate-500">មុខទំនិញសរុប</p>
-            <p className="text-xl font-bold text-slate-900">{totalProducts} មុខ</p>
+            <p className="text-xl font-bold text-[#0b1322]">
+              {totalTypes} <span className="text-xs font-normal text-slate-400">មុខ</span>
+            </p>
           </div>
         </div>
 
-        <div className="rounded-xl bg-white p-5 shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-emerald-50 text-emerald-600">
-            <Package className="h-6 w-6" />
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-xs flex items-center gap-3.5">
+          <div className="h-11 w-11 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+            <Package className="h-5 w-5 text-emerald-600" />
           </div>
           <div>
             <p className="text-xs text-slate-500">ចំនួនស្តុកសរុប</p>
-            <p className="text-xl font-bold text-slate-900">{totalQty} គ្រឿង</p>
+            <p className="text-xl font-bold text-emerald-600">
+              {totalQty} <span className="text-xs font-normal text-slate-400">ដុំ</span>
+            </p>
           </div>
         </div>
 
-        <div className="rounded-xl bg-white p-5 shadow-sm border border-slate-200 flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-amber-50 text-amber-600">
-            <AlertTriangle className="h-6 w-6" />
+        <div className="rounded-2xl bg-[#0b1322] border border-[#d4af37]/40 p-4 shadow-sm flex items-center gap-3.5">
+          <div className="h-11 w-11 rounded-xl bg-[#d4af37]/20 flex items-center justify-center shrink-0">
+            <DollarSign className="h-5 w-5 text-[#fceabb]" />
           </div>
           <div>
-            <p className="text-xs text-slate-500">ទំនិញជិតអស់ស្តុក</p>
-            <p className="text-xl font-bold text-amber-600">{lowStockCount} មុខ</p>
+            <p className="text-xs text-slate-300">តម្លៃស្តុកសរុប</p>
+            <p className="text-xl font-bold text-[#fceabb]">${totalValue.toLocaleString()}</p>
           </div>
         </div>
       </div>
 
-      {/* Search & Category Filter */}
-      <div className="flex flex-col md:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+      {/* Search & 2 Filters (Category + Brand) */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="relative md:col-span-2">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="ស្វែងរកឈ្មោះគ្រឿងបន្លាស់..."
-            className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="ស្វែងរកឈ្មោះ ប្រភេទ ប្រេន ឬពណ៌..."
+            className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-sm shadow-xs focus:border-[#d4af37] focus:outline-none"
           />
         </div>
+
         <select
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
-          className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm shadow-xs focus:border-[#d4af37] focus:outline-none"
         >
+          <option value="all">គ្រប់ប្រភេទទាំងអស់</option>
           {CATEGORIES.map((cat) => (
             <option key={cat} value={cat}>
               {cat}
             </option>
           ))}
         </select>
+
+        <select
+          value={selectedBrand}
+          onChange={(e) => setSelectedBrand(e.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm shadow-xs focus:border-[#d4af37] focus:outline-none"
+        >
+          <option value="all">គ្រប់ប្រេនទាំងអស់</option>
+          {BRANDS.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
       </div>
 
-      {/* List / Grid */}
-      {loading ? (
-        <div className="rounded-xl bg-white p-10 text-center text-sm text-slate-500 border border-slate-200">
-          កំពុងទាញយកទិន្នន័យ...
+      {/* List Container (Dual View: Mobile Cards + Desktop Table) */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden min-w-0">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center gap-2">
+          <Headphones className="h-4 w-4 text-[#0b1322] shrink-0" />
+          <h2 className="font-bold text-[#0b1322] text-sm">
+            បញ្ជីគ្រឿងបន្លាស់ ({filteredItems.length})
+          </h2>
         </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="rounded-xl bg-white p-12 text-center border border-slate-200">
-          <Headphones className="h-10 w-10 mx-auto mb-3 text-slate-300" />
-          <p className="text-sm font-medium text-slate-600">មិនទាន់មានគ្រឿងបន្លាស់ទេ</p>
-          <p className="text-xs text-slate-400 mt-1">
-            ចុចប៊ូតុង «បន្ថែមគ្រឿងបន្លាស់ថ្មី» ដើម្បីចាប់ផ្ដើមបញ្ចូលស្តុក
+
+        {loading ? (
+          <p className="p-10 text-center text-sm text-slate-400">
+            កំពុងទាញយកទិន្នន័យគ្រឿងបន្លាស់...
           </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredItems.map((item) => {
-            const isLow = Number(item.stock_qty) <= Number(item.min_alert || 3);
-            return (
-              <div
-                key={item.id}
-                className="rounded-xl bg-white p-5 shadow-sm border border-slate-200 flex flex-col justify-between gap-4 hover:border-slate-300 transition"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 mb-2">
-                      {item.category}
-                    </span>
-                    <h3 className="font-bold text-slate-900 leading-snug">
-                      {item.name}
-                    </h3>
-                    <div className="mt-1 flex items-center gap-3 text-xs text-slate-500">
-                      <span>ដើម: ${Number(item.cost_price).toLocaleString()}</span>
-                      <span className="font-semibold text-emerald-600">
-                        លក់: ${Number(item.sell_price).toLocaleString()}
+        ) : filteredItems.length === 0 ? (
+          <p className="p-10 text-center text-sm text-slate-400">
+            មិនទាន់មានគ្រឿងបន្លាស់នៅក្នុងស្តុកទេ
+          </p>
+        ) : (
+          <>
+            {/* Mobile Card View (md:hidden) */}
+            <div className="divide-y divide-slate-100 md:hidden">
+              {filteredItems.map((item) => {
+                const showImg = Boolean(item.image_url) && !brokenIds[item.id];
+                return (
+                  <div key={item.id} className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="h-12 w-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                          {showImg ? (
+                            <img
+                              src={item.image_url!}
+                              alt={item.name}
+                              className="h-full w-full object-contain p-1"
+                              onError={() =>
+                                setBrokenIds((prev) => ({ ...prev, [item.id]: true }))
+                              }
+                            />
+                          ) : (
+                            <Headphones className="h-5 w-5 text-slate-300" />
+                          )}
+                        </div>
+
+                        <div className="min-w-0 space-y-1.5">
+                          <h3 className="text-sm font-bold text-[#0b1322] leading-snug">
+                            {item.name}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600">
+                              {item.category}
+                            </span>
+                            {item.brand && (
+                              <span className="inline-block rounded-full bg-amber-50 border border-[#d4af37]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#7a5410]">
+                                {item.brand}
+                              </span>
+                            )}
+                            {item.color && (
+                              <span className="inline-block rounded-full bg-blue-50 border border-blue-200/70 px-2.5 py-0.5 text-[10px] font-medium text-blue-700">
+                                {item.color}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(item)}
+                          aria-label="កែប្រែ"
+                          className="p-1.5 rounded-lg text-slate-400 hover:bg-amber-50 hover:text-[#b88b1e] transition"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(item)}
+                          aria-label="លុប"
+                          className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-base font-bold text-[#b88b1e]">
+                        ${Number(item.sell_price).toLocaleString()}
                       </span>
+
+                      <div className="inline-flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQty(item, -1)}
+                          className="h-7 w-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <span className="min-w-6 text-center text-sm font-bold text-[#0b1322]">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateQty(item, 1)}
+                          className="h-7 w-7 rounded-lg bg-[#0b1322] text-[#fceabb] flex items-center justify-center hover:bg-slate-800 active:scale-95 transition"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleDelete(item.id, item.name)}
-                    className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                    title="លុប"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
+                );
+              })}
+            </div>
 
-                {/* Stock Controls */}
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                  <div>
-                    <p className="text-[11px] text-slate-400">ស្តុកនៅសល់</p>
-                    <p
-                      className={`text-lg font-bold ${
-                        isLow ? 'text-amber-600' : 'text-slate-900'
-                      }`}
-                    >
-                      {item.stock_qty}
-                      {isLow && (
-                        <span className="ml-2 text-[10px] font-medium bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">
-                          ជិតអស់
-                        </span>
-                      )}
-                    </p>
-                  </div>
+            {/* Desktop Table View (hidden md:block) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-semibold text-slate-500">
+                    <th className="py-3 px-5">ទំនិញ</th>
+                    <th className="py-3 px-4">ប្រភេទ</th>
+                    <th className="py-3 px-4">ប្រេន</th>
+                    <th className="py-3 px-4">ពណ៌</th>
+                    <th className="py-3 px-4">តម្លៃលក់</th>
+                    <th className="py-3 px-4 text-center">ចំនួនស្តុក</th>
+                    <th className="py-3 px-5 text-right">សកម្មភាព</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredItems.map((item) => {
+                    const showImg = Boolean(item.image_url) && !brokenIds[item.id];
+                    return (
+                      <tr key={item.id} className="hover:bg-slate-50/60 transition">
+                        <td className="py-3 px-5">
+                          <div className="flex items-center gap-3">
+                            <div className="h-10 w-10 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                              {showImg ? (
+                                <img
+                                  src={item.image_url!}
+                                  alt={item.name}
+                                  className="h-full w-full object-contain p-0.5"
+                                  onError={() =>
+                                    setBrokenIds((prev) => ({ ...prev, [item.id]: true }))
+                                  }
+                                />
+                              ) : (
+                                <Headphones className="h-4 w-4 text-slate-300" />
+                              )}
+                            </div>
+                            <span className="font-bold text-[#0b1322]">{item.name}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                            {item.category}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {item.brand ? (
+                            <span className="inline-block rounded-full bg-amber-50 border border-[#d4af37]/40 px-2.5 py-0.5 text-xs font-semibold text-[#7a5410]">
+                              {item.brand}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          {item.color ? (
+                            <span className="inline-block rounded-full bg-blue-50 border border-blue-200/70 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+                              {item.color}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-300">—</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 font-bold text-[#b88b1e]">
+                          ${Number(item.sell_price).toLocaleString()}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center justify-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateQty(item, -1)}
+                              className="h-7 w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 transition"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <span className="min-w-8 text-center font-bold text-[#0b1322]">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateQty(item, 1)}
+                              className="h-7 w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 transition"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:bg-amber-50 hover:text-[#b88b1e] transition"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => updateQty(item.id, item.stock_qty, -1)}
-                      className="h-9 w-9 flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-200 active:scale-95 transition"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() => updateQty(item.id, item.stock_qty, 1)}
-                      className="h-9 w-9 flex items-center justify-center rounded-lg bg-slate-900 text-white hover:bg-slate-800 active:scale-95 transition"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Add Accessory Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">
-                បន្ថែមគ្រឿងបន្លាស់ថ្មី
-              </h2>
+      {/* Modal បន្ថែម / កែប្រែ */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-[#0b1322] text-base">
+                {editingItem ? 'កែប្រែគ្រឿងបន្លាស់' : 'បន្ថែមគ្រឿងបន្លាស់ថ្មី'}
+              </h3>
               <button
-                onClick={() => setShowAddModal(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleAddAccessory} className="space-y-4">
+            <form onSubmit={handleSave} className="space-y-3.5">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  ឈ្មោះទំនិញ
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ឈ្មោះទំនិញ *
                 </label>
                 <input
                   type="text"
-                  required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="ឧ. ខ្សែសាក iPhone Type-C 20W"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                  placeholder="ឧ. ស្រោម iPhone 18 Pro Max"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    ប្រភេទ
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                  >
+                    {CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    ប្រេន / ម៉ាក (Brand)
+                  </label>
+                  <input
+                    type="text"
+                    list="accessory-brand-list"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="ឧ. Apple, Anker..."
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <datalist id="accessory-brand-list">
+                    {BRANDS.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  ប្រភេទ (Category)
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ពណ៌ (Color)
                 </label>
                 <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                 >
-                  {CATEGORIES.filter((c) => c !== 'ទាំងអស់').map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                  <option value="">-- ជ្រើសរើសពណ៌ --</option>
+                  {COLORS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5 space-y-2.5">
+                <label className="flex items-center justify-between text-xs font-bold text-[#0b1322]">
+                  <span className="flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5 text-[#b88b1e]" />
+                    រូបភាពទំនិញ
+                  </span>
+                  <span className="text-[10px] font-medium text-slate-400">
+                    Upload ឬដាក់ URL
+                  </span>
+                </label>
+
+                <div className="flex items-center gap-3">
+                  <label className="relative h-20 w-20 rounded-xl border-2 border-dashed border-slate-300 bg-white flex flex-col items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-[#d4af37] transition group">
+                    {imageUrl.trim() && !imageBroken ? (
+                      <img
+                        src={imageUrl.trim()}
+                        alt={name || 'Preview'}
+                        className="h-full w-full object-contain p-1.5"
+                        onError={() => setImageBroken(true)}
+                      />
+                    ) : (
+                      <>
+                        <ImageIcon className="h-6 w-6 text-slate-300 group-hover:text-[#b88b1e] transition" />
+                        <span className="text-[9px] text-slate-400 mt-1">ចុចដាក់រូប</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      disabled={uploadingImage}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-3 py-1.5 text-[11px] font-semibold text-[#fceabb] hover:bg-slate-800 cursor-pointer transition shadow-xs">
+                        <span>{uploadingImage ? 'កំពុង Upload...' : 'ជ្រើសរូបភាព'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleImageUpload}
+                          disabled={uploadingImage}
+                          className="hidden"
+                        />
+                      </label>
+
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setImageUrl('');
+                            setImageBroken(false);
+                          }}
+                          className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-red-500 hover:bg-red-50 transition"
+                        >
+                          លុបរូប
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      value={imageUrl}
+                      onChange={(e) => {
+                        setImageUrl(e.target.value);
+                        setImageBroken(false);
+                      }}
+                      placeholder="/accessories/case.png ឬ https://..."
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-[#d4af37] focus:outline-none transition"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     តម្លៃដើម ($)
                   </label>
                   <input
                     type="number"
-                    step="0.01"
-                    required
+                    min="0"
+                    step="any"
                     value={costPrice}
                     onChange={(e) => setCostPrice(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    តម្លៃលក់ ($)
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    តម្លៃលក់ ($) *
                   </label>
                   <input
                     type="number"
-                    step="0.01"
-                    required
+                    min="0"
+                    step="any"
                     value={sellPrice}
                     onChange={(e) => setSellPrice(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    ចំនួនស្តុកដំបូង
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={stockQty}
-                    onChange={(e) => setStockQty(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                    placeholder="0"
+                    className="w-full rounded-xl border border-[#d4af37]/60 bg-amber-50/20 px-3 py-2.5 text-sm font-semibold focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
-                    ដាស់តឿនពេលនៅសល់
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    ចំនួនស្តុក
                   </label>
                   <input
                     type="number"
-                    required
-                    value={minAlert}
-                    onChange={(e) => setMinAlert(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+                    min="0"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="flex gap-2 pt-2">
                 <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  បោះបង់
-                </button>
-                <button
                   type="submit"
-                  disabled={saving}
-                  className="flex-1 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  disabled={saving || uploadingImage}
+                  className="flex-1 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 py-2.5 text-sm font-bold text-[#fceabb] hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 transition"
                 >
                   {saving ? 'កំពុងរក្សាទុក...' : 'រក្សាទុក'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
+                >
+                  បោះបង់
+                </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl border border-slate-200 space-y-4">
+            <h3 className="font-bold text-[#0b1322] text-base">បញ្ជាក់ការលុប</h3>
+            <p className="text-sm text-slate-600">
+              តើបងពិតជាចង់លុប <span className="font-bold text-[#0b1322]">"{deleteTarget.name}"</span>{' '}
+              ចេញពីស្តុកមែនទេ?
+            </p>
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 rounded-xl bg-red-600 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50 transition"
+              >
+                {deleting ? 'កំពុងលុប...' : 'លុបចេញ'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
+              >
+                បោះបង់
+              </button>
+            </div>
           </div>
         </div>
       )}
