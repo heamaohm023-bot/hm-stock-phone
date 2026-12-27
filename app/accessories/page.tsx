@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
   CheckCircle2,
+  AlertTriangle,
   Image as ImageIcon,
 } from 'lucide-react';
 
@@ -27,6 +28,7 @@ interface Accessory {
   cost_price?: number;
   sell_price: number;
   quantity: number;
+  min_stock?: number | null;
   image_url?: string | null;
   created_at?: string;
 }
@@ -60,7 +62,6 @@ const BRANDS = [
 ];
 
 const COLORS = [
-  // ពណ៌មូលដ្ឋាន (Basic)
   'ខ្មៅ (Black)',
   'ខ្មៅស្រអាប់ (Matte Black)',
   'ស (White)',
@@ -75,7 +76,6 @@ const COLORS = [
   'ទីតាញ៉ូមខ្មៅ (Black Titanium)',
   'ទីតាញ៉ូមស (White Titanium)',
   'ទីតាញ៉ូមខ្សាច់ (Desert Titanium)',
-  // ពណ៌ខៀវ & បៃតង (Blue & Green)
   'ខៀវ (Blue)',
   'ខៀវចាស់ (Navy Blue)',
   'ខៀវមេឃ (Sky Blue)',
@@ -85,7 +85,6 @@ const COLORS = [
   'បៃតងចាស់ (Alpine / Forest Green)',
   'បៃតងខ្ចី (Mint Green)',
   'បៃតងស្លឹកឈើ (Olive Green)',
-  // ពណ៌ក្តៅ & ផ្សេងៗ (Warm & Others)
   'ក្រហម (Red)',
   'ក្រហមឈាមជ្រូក (Burgundy / Wine Red)',
   'ផ្កាឈូក (Pink)',
@@ -106,6 +105,7 @@ export default function AccessoriesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedBrand, setSelectedBrand] = useState('all');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
   const [deleteTarget, setDeleteTarget] = useState<Accessory | null>(null);
@@ -121,6 +121,7 @@ export default function AccessoriesPage() {
   const [costPrice, setCostPrice] = useState('');
   const [sellPrice, setSellPrice] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [minStock, setMinStock] = useState('3');
   const [imageUrl, setImageUrl] = useState('');
   const [imageBroken, setImageBroken] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -151,6 +152,9 @@ export default function AccessoriesPage() {
     return () => clearTimeout(t);
   }, [message]);
 
+  const isLowStock = (item: Accessory) =>
+    Number(item.quantity || 0) <= Number(item.min_stock ?? 3);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
@@ -159,23 +163,24 @@ export default function AccessoriesPage() {
       const itemColor = (item.color || '').trim();
       const matchBrand =
         selectedBrand === 'all' || itemBrand.toLowerCase() === selectedBrand.toLowerCase();
+      const matchLow = !lowStockOnly || isLowStock(item);
       const matchQuery =
         !q ||
         item.name.toLowerCase().includes(q) ||
         (item.category || '').toLowerCase().includes(q) ||
         itemBrand.toLowerCase().includes(q) ||
         itemColor.toLowerCase().includes(q);
-      return matchCat && matchBrand && matchQuery;
+      return matchCat && matchBrand && matchLow && matchQuery;
     });
-  }, [items, searchQuery, selectedCategory, selectedBrand]);
+  }, [items, searchQuery, selectedCategory, selectedBrand, lowStockOnly]);
 
-  // គណនា KPI
   const totalTypes = items.length;
   const totalQty = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   const totalValue = items.reduce(
     (sum, item) => sum + Number(item.sell_price || 0) * Number(item.quantity || 0),
     0
   );
+  const lowStockCount = items.filter(isLowStock).length;
 
   function openAddModal() {
     setEditingItem(null);
@@ -186,6 +191,7 @@ export default function AccessoriesPage() {
     setCostPrice('');
     setSellPrice('');
     setQuantity('1');
+    setMinStock('3');
     setImageUrl('');
     setImageBroken(false);
     setShowModal(true);
@@ -200,6 +206,7 @@ export default function AccessoriesPage() {
     setCostPrice(item.cost_price !== undefined ? String(item.cost_price) : '');
     setSellPrice(String(item.sell_price ?? ''));
     setQuantity(String(item.quantity ?? 0));
+    setMinStock(String(item.min_stock ?? 3));
     setImageUrl(item.image_url || '');
     setImageBroken(false);
     setShowModal(true);
@@ -213,7 +220,7 @@ export default function AccessoriesPage() {
     setImageBroken(false);
 
     try {
-      const fileExt = file.name.split('.').pop();
+      const fileExt = file.name.split('.').pop() || 'jpg';
       const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
 
       const { error: uploadError } = await supabase.storage
@@ -235,7 +242,7 @@ export default function AccessoriesPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !sellPrice) {
+    if (!name.trim() || sellPrice === '') {
       setMessage({ type: 'error', text: 'សូមបំពេញឈ្មោះ និងតម្លៃលក់!' });
       return;
     }
@@ -251,13 +258,23 @@ export default function AccessoriesPage() {
       cost_price: Number(costPrice || 0),
       sell_price: Number(sellPrice || 0),
       quantity: Math.max(0, Number(quantity || 0)),
+      min_stock: Math.max(0, Number(minStock || 3)),
       image_url: imageUrl.trim() || null,
     };
 
     try {
-      const result = editingItem
+      let result = editingItem
         ? await supabase.from('accessories').update(payload).eq('id', editingItem.id)
         : await supabase.from('accessories').insert(payload);
+
+      // Fallback បើ DB មិនទាន់មាន column min_stock
+      if (result.error && result.error.message.includes('min_stock')) {
+        const { min_stock: _ignored, ...legacyPayload } = payload;
+        void _ignored;
+        result = editingItem
+          ? await supabase.from('accessories').update(legacyPayload).eq('id', editingItem.id)
+          : await supabase.from('accessories').insert(legacyPayload);
+      }
 
       if (result.error) {
         const e = result.error;
@@ -265,14 +282,10 @@ export default function AccessoriesPage() {
           e.message,
           e.code ? `(code: ${e.code})` : '',
           e.details ? `| ${e.details}` : '',
-          e.hint ? `| hint: ${e.hint}` : '',
         ]
           .filter(Boolean)
           .join(' ');
-        setMessage({
-          type: 'error',
-          text: fullMsg || JSON.stringify(result),
-        });
+        setMessage({ type: 'error', text: fullMsg });
         return;
       }
 
@@ -280,7 +293,6 @@ export default function AccessoriesPage() {
         setBrokenIds((prev) => ({ ...prev, [editingItem.id]: false }));
       }
 
-      // ផ្ញើដំណឹងចូល Telegram Topic: Stock ពេលបន្ថែមគ្រឿងបន្លាស់ថ្មី
       if (!editingItem) {
         try {
           const notesParts = [
@@ -307,7 +319,7 @@ export default function AccessoriesPage() {
             }),
           });
         } catch {
-          // មិនឱ្យរំខានការរក្សាទុកទេ បើ Telegram API មានបញ្ហា
+          // មិនរារាំងការរក្សាទុកទេ
         }
       }
 
@@ -333,6 +345,7 @@ export default function AccessoriesPage() {
     const newQty = Math.max(0, Number(item.quantity || 0) + delta);
     if (newQty === item.quantity) return;
 
+    const actualDelta = newQty - Number(item.quantity || 0);
     setItems((prev) =>
       prev.map((it) => (it.id === item.id ? { ...it, quantity: newQty } : it))
     );
@@ -348,10 +361,9 @@ export default function AccessoriesPage() {
       return;
     }
 
-    // ផ្ញើដំណឹងចូល Telegram (បូក -> Stock, ដក -> Sales)
     try {
-      const absDelta = Math.abs(delta);
-      const isSale = delta < 0;
+      const absDelta = Math.abs(actualDelta);
+      const isSale = actualDelta < 0;
       const notesParts = [
         `ប្រភេទ: ${item.category}`,
         item.brand ? `ប្រេន: ${item.brand}` : null,
@@ -373,7 +385,7 @@ export default function AccessoriesPage() {
         }),
       });
     } catch {
-      // មិនឱ្យរំខានការកែស្តុកទេ បើ Telegram API មានបញ្ហា
+      // មិនរារាំងការកែស្តុកទេ
     }
   }
 
@@ -452,7 +464,7 @@ export default function AccessoriesPage() {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl bg-white border border-slate-200/80 p-4 shadow-xs flex items-center gap-3.5">
           <div className="h-11 w-11 rounded-xl bg-[#0b1322] flex items-center justify-center shrink-0">
             <Layers className="h-5 w-5 text-[#d4af37]" />
@@ -477,6 +489,26 @@ export default function AccessoriesPage() {
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={() => setLowStockOnly((prev) => !prev)}
+          className={`rounded-2xl border p-4 shadow-xs flex items-center gap-3.5 text-left transition ${
+            lowStockOnly
+              ? 'bg-amber-50 border-amber-300 ring-2 ring-amber-200/60'
+              : 'bg-white border-slate-200/80 hover:border-amber-200'
+          }`}
+        >
+          <div className="h-11 w-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
+            <AlertTriangle className="h-5 w-5 text-amber-600" />
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">ជិតអស់ស្តុក</p>
+            <p className="text-xl font-bold text-amber-700">
+              {lowStockCount} <span className="text-xs font-normal text-slate-400">មុខ</span>
+            </p>
+          </div>
+        </button>
+
         <div className="rounded-2xl bg-[#0b1322] border border-[#d4af37]/40 p-4 shadow-sm flex items-center gap-3.5">
           <div className="h-11 w-11 rounded-xl bg-[#d4af37]/20 flex items-center justify-center shrink-0">
             <DollarSign className="h-5 w-5 text-[#fceabb]" />
@@ -488,7 +520,7 @@ export default function AccessoriesPage() {
         </div>
       </div>
 
-      {/* Search & 2 Filters (Category + Brand) */}
+      {/* Search & Filters */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         <div className="relative md:col-span-2">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -528,13 +560,24 @@ export default function AccessoriesPage() {
         </select>
       </div>
 
-      {/* List Container (Dual View: Mobile Cards + Desktop Table) */}
+      {/* List Container */}
       <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden min-w-0">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center gap-2">
-          <Headphones className="h-4 w-4 text-[#0b1322] shrink-0" />
-          <h2 className="font-bold text-[#0b1322] text-sm">
-            បញ្ជីគ្រឿងបន្លាស់ ({filteredItems.length})
-          </h2>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Headphones className="h-4 w-4 text-[#0b1322] shrink-0" />
+            <h2 className="font-bold text-[#0b1322] text-sm">
+              បញ្ជីគ្រឿងបន្លាស់ ({filteredItems.length})
+            </h2>
+          </div>
+          {lowStockOnly && (
+            <button
+              type="button"
+              onClick={() => setLowStockOnly(false)}
+              className="text-xs font-semibold text-amber-700 hover:underline"
+            >
+              បង្ហាញទាំងអស់វិញ
+            </button>
+          )}
         </div>
 
         {loading ? (
@@ -547,10 +590,11 @@ export default function AccessoriesPage() {
           </p>
         ) : (
           <>
-            {/* Mobile Card View (md:hidden) */}
+            {/* Mobile Card View */}
             <div className="divide-y divide-slate-100 md:hidden">
               {filteredItems.map((item) => {
                 const showImg = Boolean(item.image_url) && !brokenIds[item.id];
+                const low = isLowStock(item);
                 return (
                   <div key={item.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2.5">
@@ -578,6 +622,11 @@ export default function AccessoriesPage() {
                             <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-600">
                               {item.category}
                             </span>
+                            {low && (
+                              <span className="inline-block rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                ជិតអស់ស្តុក
+                              </span>
+                            )}
                             {item.brand && (
                               <span className="inline-block rounded-full bg-amber-50 border border-[#d4af37]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#7a5410]">
                                 {item.brand}
@@ -621,7 +670,8 @@ export default function AccessoriesPage() {
                         <button
                           type="button"
                           onClick={() => handleUpdateQty(item, -1)}
-                          className="h-7 w-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 active:scale-95 transition"
+                          disabled={item.quantity <= 0}
+                          className="h-7 w-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:opacity-40 active:scale-95 transition"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
@@ -642,7 +692,7 @@ export default function AccessoriesPage() {
               })}
             </div>
 
-            {/* Desktop Table View (hidden md:block) */}
+            {/* Desktop Table View */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -659,6 +709,7 @@ export default function AccessoriesPage() {
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {filteredItems.map((item) => {
                     const showImg = Boolean(item.image_url) && !brokenIds[item.id];
+                    const low = isLowStock(item);
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/60 transition">
                         <td className="py-3 px-5">
@@ -677,7 +728,14 @@ export default function AccessoriesPage() {
                                 <Headphones className="h-4 w-4 text-slate-300" />
                               )}
                             </div>
-                            <span className="font-bold text-[#0b1322]">{item.name}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-[#0b1322]">{item.name}</span>
+                              {low && (
+                                <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                  ជិតអស់ស្តុក
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
@@ -711,7 +769,8 @@ export default function AccessoriesPage() {
                             <button
                               type="button"
                               onClick={() => handleUpdateQty(item, -1)}
-                              className="h-7 w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 transition"
+                              disabled={item.quantity <= 0}
+                              className="h-7 w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-40 transition"
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
@@ -918,10 +977,10 @@ export default function AccessoriesPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    តម្លៃដើម ($)
+                    ដើម ($)
                   </label>
                   <input
                     type="number"
@@ -930,12 +989,12 @@ export default function AccessoriesPage() {
                     value={costPrice}
                     onChange={(e) => setCostPrice(e.target.value)}
                     placeholder="0"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    តម្លៃលក់ ($) *
+                    លក់ ($) *
                   </label>
                   <input
                     type="number"
@@ -944,19 +1003,31 @@ export default function AccessoriesPage() {
                     value={sellPrice}
                     onChange={(e) => setSellPrice(e.target.value)}
                     placeholder="0"
-                    className="w-full rounded-xl border border-[#d4af37]/60 bg-amber-50/20 px-3 py-2.5 text-sm font-semibold focus:border-[#d4af37] focus:outline-none"
+                    className="w-full rounded-xl border border-[#d4af37]/60 bg-amber-50/20 px-2.5 py-2.5 text-sm font-semibold focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    ចំនួនស្តុក
+                    ស្តុក
                   </label>
                   <input
                     type="number"
                     min="0"
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    ជិតអស់
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={minStock}
+                    onChange={(e) => setMinStock(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-2.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                   />
                 </div>
               </div>
@@ -988,7 +1059,8 @@ export default function AccessoriesPage() {
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl border border-slate-200 space-y-4">
             <h3 className="font-bold text-[#0b1322] text-base">បញ្ជាក់ការលុប</h3>
             <p className="text-sm text-slate-600">
-              តើបងពិតជាចង់លុប <span className="font-bold text-[#0b1322]">"{deleteTarget.name}"</span>{' '}
+              តើបងពិតជាចង់លុប{' '}
+              <span className="font-bold text-[#0b1322]">&quot;{deleteTarget.name}&quot;</span>{' '}
               ចេញពីស្តុកមែនទេ?
             </p>
             <div className="flex gap-2 pt-1">
