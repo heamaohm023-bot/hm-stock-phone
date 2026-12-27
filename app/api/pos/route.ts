@@ -45,8 +45,16 @@ async function notifySalesTopic(text: string) {
 }
 
 // ទាញទូរស័ព្ទ in_stock និងគ្រឿងបន្លាស់ (GET /api/pos)
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { error: auth.error },
+        { status: auth.status }
+      );
+    }
+
     const supabase = getSupabase();
 
     const [{ data, error }, { data: accessories, error: accError }] =

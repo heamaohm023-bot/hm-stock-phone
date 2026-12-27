@@ -182,7 +182,11 @@ export default function PosPage() {
   async function loadPosCatalog() {
     setLoading(true);
     try {
-      const res = await fetch('/api/pos', { cache: 'no-store' });
+      const authHeaders = await getStaffAuthHeaders();
+      const res = await fetch('/api/pos', {
+        headers: authHeaders,
+        cache: 'no-store',
+      });
       const json = await res.json();
       if (res.ok && json.data) {
         setPhones(json.data as PhoneUnit[]);
@@ -1454,7 +1458,7 @@ export default function PosPage() {
               ))}
               {invoiceData.freebiesNote && (
                 <p className="text-[11px] text-slate-600 pt-1 italic">
-- កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
+                  - កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
                 </p>
               )}
             </div>
