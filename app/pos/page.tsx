@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { supabase } from '@/lib/supabase';
 import {
   Search,
   ShoppingCart,
@@ -118,18 +117,25 @@ export default function PosPage() {
 
   async function loadInStockPhones() {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('phone_units')
-      .select(
-        'id, imei, storage, color, condition, battery_health, sell_price, status, image_url, models(brand, name, image_url)'
-      )
-      .eq('status', 'in_stock')
-      .order('created_at', { ascending: false });
-
-    if (!error && data) {
-      setPhones(data as unknown as PhoneUnit[]);
+    try {
+      const res = await fetch('/api/pos', { cache: 'no-store' });
+      const json = await res.json();
+      if (res.ok && json.data) {
+        setPhones(json.data as PhoneUnit[]);
+      } else {
+        setMessage({
+          type: 'error',
+          text: json?.error || 'មិនអាចទាញទិន្នន័យស្តុកបានទេ',
+        });
+      }
+    } catch {
+      setMessage({
+        type: 'error',
+        text: 'មិនអាចទាញទិន្នន័យស្តុកបានទេ សូមសាកម្ដងទៀត',
+      });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
@@ -255,31 +261,23 @@ export default function PosPage() {
       const finalCustomerName = customerName.trim() || 'អតិថិជនទូទៅ';
       const finalCustomerPhone = customerPhone.trim();
 
-      const { data: sale, error: saleError } = await supabase
-        .from('sales')
-        .insert({
-          invoice_no: invoiceNo,
-          customer_name: finalCustomerName,
-          customer_phone: finalCustomerPhone || null,
-          total_amount: totalAmount,
+      const posRes = await fetch('/api/pos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceNo,
+          customerName: finalCustomerName,
+          customerPhone: finalCustomerPhone || null,
+          totalAmount,
           discount: discountNum,
-          payment_method: paymentMethod,
-        })
-        .select()
-        .single();
+          paymentMethod,
+          items: cart.map((item) => ({ id: item.id, sell_price: item.sell_price })),
+        }),
+      });
 
-      if (saleError || !sale) {
-        throw new Error(saleError?.message || 'មិនអាចរក្សាទុកវិក្កយបត្របានទេ');
-      }
-
-      for (const item of cart) {
-        await supabase.from('sale_items').insert({
-          sale_id: sale.id,
-          phone_unit_id: item.id,
-          sell_price: item.sell_price,
-        });
-
-        await supabase.from('phone_units').update({ status: 'sold' }).eq('id', item.id);
+      const posResult = await posRes.json();
+      if (!posRes.ok || !posResult.success) {
+        throw new Error(posResult?.error || 'មិនអាចរក្សាទុកវិក្កយបត្របានទេ');
       }
 
       // ផ្ញើដំណឹងចូល Telegram Topic: Sales (ម៉ូតទី ១ មាន Icon ស្អាតៗ)
@@ -1155,7 +1153,7 @@ export default function PosPage() {
               ))}
               {invoiceData.freebiesNote && (
                 <p className="text-[11px] text-slate-600 pt-1 italic">
-- កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
+                  - កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
                 </p>
               )}
             </div>
