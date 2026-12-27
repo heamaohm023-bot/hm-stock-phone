@@ -124,6 +124,15 @@ const PRESET_IMAGES = [
   { label: 'Galaxy S25 Ultra', value: '/phones/galaxy-s25-ultra.png' },
 ];
 
+async function getStaffAuthHeaders(): Promise<HeadersInit> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 export default function StockInPage() {
   const [models, setModels] = useState<PhoneModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('');
@@ -357,9 +366,11 @@ export default function StockInPage() {
           .filter((line) => line !== null)
           .join('\n');
 
+        const authHeaders = await getStaffAuthHeaders();
+
         await fetch('/api/telegram/notify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify({
             event: 'stock_in',
             title: `${cleanBrand} ${cleanModel}`,

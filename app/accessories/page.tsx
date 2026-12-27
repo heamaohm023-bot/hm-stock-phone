@@ -99,6 +99,15 @@ const COLORS = [
   'ផ្សេងៗ (Other)',
 ];
 
+async function getStaffAuthHeaders(): Promise<HeadersInit> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 export default function AccessoriesPage() {
   const [items, setItems] = useState<Accessory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -305,9 +314,11 @@ export default function AccessoriesPage() {
             .filter(Boolean)
             .join('\n');
 
+          const authHeaders = await getStaffAuthHeaders();
+
           await fetch('/api/telegram/notify', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: authHeaders,
             body: JSON.stringify({
               event: 'stock_in',
               title: `${payload.name} (Accessories)`,
@@ -372,9 +383,11 @@ export default function AccessoriesPage() {
         .filter(Boolean)
         .join('\n');
 
+      const authHeaders = await getStaffAuthHeaders();
+
       await fetch('/api/telegram/notify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           event: isSale ? 'sale' : 'stock_in',
           title: `${item.name} (Accessories)`,

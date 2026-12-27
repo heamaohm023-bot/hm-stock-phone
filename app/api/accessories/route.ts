@@ -30,6 +30,14 @@ async function notifyStockTopic(text: string) {
 
 export async function GET(req: Request) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { success: false, error: auth.error },
+        { status: auth.status }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get('q') || '').trim();
     const category = (searchParams.get('category') || '').trim();
