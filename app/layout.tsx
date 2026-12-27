@@ -28,7 +28,7 @@ const navItems = [
   { href: '/stock', label: 'ស្តុក', icon: Smartphone },
   { href: '/stock-in', label: 'ទិញចូល', icon: PlusCircle },
   { href: '/accessories', label: 'គ្រឿងបន្លាស់', icon: Headphones },
-  { href: '/warranty', label: 'ធានា', icon: ShieldCheck },
+  { href: '/warranty', label: 'ធានា & វិក្កយបត្រ', icon: ShieldCheck },
 ];
 
 export default function RootLayout({
@@ -68,7 +68,10 @@ export default function RootLayout({
         <nav className="flex-1 px-3 py-5 space-y-1.5 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = pathname === item.href;
+            const isActive =
+              item.href === '/'
+                ? pathname === '/'
+                : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
