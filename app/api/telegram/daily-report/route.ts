@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { requireStaffAuth } from '@/lib/auth-server';
+import { requireAdminAuth } from '@/lib/auth-server';
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
     throw new Error('Missing Supabase env variables');
   }
@@ -30,7 +32,7 @@ function getCambodiaTodayRange() {
 
 export async function GET(req: Request) {
   try {
-    const auth = await requireStaffAuth(req);
+    const auth = await requireAdminAuth(req);
     if (!auth.ok) {
       return NextResponse.json(
         { error: auth.error },
