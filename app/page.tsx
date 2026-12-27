@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { useAuthRole } from '@/lib/useAuthRole';
 import {
   Smartphone,
   ShoppingCart,
@@ -15,6 +16,8 @@ import {
   ShieldCheck,
   RefreshCw,
   AlertTriangle,
+  Send,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface RecentSale {
@@ -33,6 +36,7 @@ interface AccessorySummaryRow {
 }
 
 export default function DashboardPage() {
+  const { isAdmin } = useAuthRole();
   const [loading, setLoading] = useState(true);
   const [inStockCount, setInStockCount] = useState(0);
   const [stockValue, setStockValue] = useState(0);
@@ -42,6 +46,11 @@ export default function DashboardPage() {
   const [todaySalesCount, setTodaySalesCount] = useState(0);
   const [todayRevenue, setTodayRevenue] = useState(0);
   const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
+  const [sendingReport, setSendingReport] = useState(false);
+  const [reportMsg, setReportMsg] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   async function loadDashboard() {
     setLoading(true);
@@ -113,6 +122,36 @@ export default function DashboardPage() {
     }
   }
 
+  async function handleSendDailyReport() {
+    if (!isAdmin) return;
+    setSendingReport(true);
+    setReportMsg(null);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      const res = await fetch('/api/telegram/daily-report', {
+        method: 'GET',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        cache: 'no-store',
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || `HTTP ${res.status}`);
+      }
+      setReportMsg({
+        type: 'success',
+        text: `បានផ្ញើ Daily Report ថ្ងៃទី ${json.date} ចូល Telegram រួចរាល់!`,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'មិនអាចផ្ញើ Daily Report បានទេ';
+      setReportMsg({ type: 'error', text: msg });
+    } finally {
+      setSendingReport(false);
+    }
+  }
+
   useEffect(() => {
     loadDashboard();
   }, []);
@@ -142,7 +181,18 @@ export default function DashboardPage() {
             សង្ខេបទិន្នន័យស្តុកទូរស័ព្ទ គ្រឿងបន្លាស់ និងការលក់ប្រចាំថ្ងៃរបស់ ហាង ហ៊ា ម៉ៅ
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleSendDailyReport}
+              disabled={sendingReport}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 transition shadow-sm"
+            >
+              <Send className={`h-3.5 w-3.5 ${sendingReport ? 'animate-pulse' : ''}`} />
+              <span>{sendingReport ? 'កំពុងផ្ញើ...' : 'ផ្ញើ Daily Report'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={loadDashboard}
@@ -160,6 +210,24 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Report Feedback */}
+      {reportMsg && (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium ${
+            reportMsg.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          {reportMsg.type === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{reportMsg.text}</span>
+        </div>
+      )}
 
       {/* កាតសង្ខេប ៥ */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
