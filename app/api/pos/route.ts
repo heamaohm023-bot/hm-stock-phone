@@ -57,7 +57,7 @@ export async function GET(req: Request) {
 
     const supabase = getSupabase();
 
-    const [{ data, error }, { data: accessories, error: accError }] =
+    const [{ data, error }, { data: accessoriesRaw, error: accError }] =
       await Promise.all([
         supabase
           .from('phone_units')
@@ -68,11 +68,9 @@ export async function GET(req: Request) {
           .order('created_at', { ascending: false }),
         supabase
           .from('accessories')
-          .select(
-            'id, name, category, brand, color, sell_price, quantity, image_url'
-          )
-          .gt('quantity', 0)
-          .order('name', { ascending: true }),
+          .select('*')
+          .gt('qty_in_stock', 0)
+          .order('id', { ascending: true }),
       ]);
 
     if (error) {
@@ -82,9 +80,17 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: accError.message }, { status: 500 });
     }
 
+    // បម្លែង qty_in_stock -> quantity ដើម្បីឱ្យត្រូវជាមួយ src/app/pos/page.tsx
+    const accessories = (accessoriesRaw ?? []).map((acc) => ({
+      ...acc,
+      name: acc.name || acc.sku || 'គ្រឿងបន្លាស់',
+      category: acc.category || 'Accessories',
+      quantity: Number(acc.qty_in_stock ?? 0),
+    }));
+
     return NextResponse.json({
       data: data ?? [],
-      accessories: accessories ?? [],
+      accessories,
     });
   } catch (err: unknown) {
     const message =
@@ -168,7 +174,7 @@ export async function POST(req: Request) {
 
         const { data: acc, error: accErr } = await supabase
           .from('accessories')
-          .select('id, name, quantity, cost_price')
+          .select('*')
           .eq('id', accessoryId)
           .single();
 
@@ -179,19 +185,22 @@ export async function POST(req: Request) {
           );
         }
 
-        if (Number(acc.quantity || 0) < qty) {
+        const currentQty = Number(acc.qty_in_stock ?? 0);
+        const accName = acc.name || acc.sku || rawItem.item_name || 'គ្រឿងបន្លាស់';
+
+        if (currentQty < qty) {
           return NextResponse.json(
             {
-              error: `ស្តុក ${acc.name} មិនគ្រប់គ្រាន់ (សល់ ${acc.quantity})`,
+              error: `ស្តុក ${accName} មិនគ្រប់គ្រាន់ (សល់ ${currentQty})`,
             },
             { status: 400 }
           );
         }
 
-        const nextQty = Number(acc.quantity) - qty;
+        const nextQty = currentQty - qty;
         const { error: updateAccErr } = await supabase
           .from('accessories')
-          .update({ quantity: nextQty })
+          .update({ qty_in_stock: nextQty })
           .eq('id', acc.id);
 
         if (updateAccErr) {
@@ -214,7 +223,7 @@ export async function POST(req: Request) {
           sale_id: sale.id,
           item_type: 'accessory',
           accessory_id: acc.id,
-          item_name: acc.name,
+          item_name: accName,
           qty,
           unit_price: unitPrice,
           sell_price: unitPrice * qty,
@@ -225,7 +234,7 @@ export async function POST(req: Request) {
         }
 
         summaryLines.push(
-          `• ${acc.name} x${qty} — $${(unitPrice * qty).toLocaleString()}`
+          `• ${accName} x${qty} — $${(unitPrice * qty).toLocaleString()}`
         );
       } else {
         const phoneUnitId = rawItem.phone_unit_id || rawItem.id;
