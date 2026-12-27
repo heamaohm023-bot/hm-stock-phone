@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import { supabase } from '@/lib/supabase';
 import {
   Search,
   ShoppingCart,
@@ -109,6 +110,15 @@ function getPhonePreviewSrc(phone: PhoneUnit): string {
   return (phone.image_url || phone.models?.image_url || '').trim();
 }
 
+async function getStaffAuthHeaders(): Promise<HeadersInit> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 export default function PosPage() {
   const [activeTab, setActiveTab] = useState<'phones' | 'accessories'>('phones');
   const [phones, setPhones] = useState<PhoneUnit[]>([]);
@@ -151,7 +161,8 @@ export default function PosPage() {
     setSendingReport(true);
     setMessage(null);
     try {
-      const res = await fetch('/api/telegram/daily-report');
+      const headers = await getStaffAuthHeaders();
+      const res = await fetch('/api/telegram/daily-report', { headers });
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json?.error || 'មិនអាចផ្ញើរបាយការណ៍បានទេ');
@@ -404,10 +415,11 @@ export default function PosPage() {
 
       const finalCustomerName = customerName.trim() || 'អតិថិជនទូទៅ';
       const finalCustomerPhone = customerPhone.trim();
+      const authHeaders = await getStaffAuthHeaders();
 
       const posRes = await fetch('/api/pos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           invoiceNo,
           customerName: finalCustomerName,
@@ -461,7 +473,7 @@ export default function PosPage() {
 
         await fetch('/api/telegram/notify', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify({
             event: 'sale',
             title: titleText,
@@ -1442,7 +1454,7 @@ export default function PosPage() {
               ))}
               {invoiceData.freebiesNote && (
                 <p className="text-[11px] text-slate-600 pt-1 italic">
-                  - កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
+- កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
                 </p>
               )}
             </div>
