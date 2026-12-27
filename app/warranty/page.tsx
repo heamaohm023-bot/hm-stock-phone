@@ -1,356 +1,446 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useState } from 'react';
 import {
   Search,
   ShieldCheck,
-  RefreshCw,
-  Smartphone,
+  ScanBarcode,
+  Printer,
+  X,
+  Calendar,
   User,
   Phone,
-  Calendar,
-  FileText,
+  Smartphone,
   CheckCircle2,
-  Send,
-  X,
+  AlertTriangle,
 } from 'lucide-react';
+import ImeiScannerModal from '@/components/ImeiScannerModal';
 
-interface WarrantyItem {
+interface SaleItemRow {
   id: string;
-  sell_price: number;
-  created_at: string;
-  sales: {
-    invoice_no: string;
-    customer_name: string;
-    customer_phone: string | null;
-    payment_method: string;
-    created_at: string;
-  } | null;
+  sell_price?: number | null;
   phone_units: {
+    id: string;
     imei: string;
     storage: string;
     color: string;
-    models: {
-      brand: string;
-      name: string;
-    } | null;
+    sell_price?: number | null;
+    models: { brand: string; name: string } | null;
   } | null;
 }
 
-export default function WarrantyPage() {
-  const [records, setRecords] = useState<WarrantyItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [notifyingId, setNotifyingId] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+interface SaleRecord {
+  id: string;
+  invoice_no: string;
+  customer_name: string;
+  customer_phone: string | null;
+  total_amount: number;
+  discount: number;
+  payment_method: string;
+  created_at: string;
+  sale_items: SaleItemRow[];
+}
 
-  async function loadWarrantyRecords() {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from('sale_items')
-      .select(
-        `
-        id,
-        sell_price,
-        created_at,
-        sales (
-          invoice_no,
-          customer_name,
-          customer_phone,
-          payment_method,
-          created_at
-        ),
-        phone_units (
-          imei,
-          storage,
-          color,
-          models (
-            brand,
-            name
-          )
-        )
-      `
-      )
-      .order('created_at', { ascending: false });
+function getWarrantyInfo(createdAt: string, months: number) {
+  const saleDate = new Date(createdAt);
+  const expiryDate = new Date(saleDate);
+  expiryDate.setMonth(expiryDate.getMonth() + months);
 
-    if (!error && data) {
-      setRecords(data as unknown as WarrantyItem[]);
-    }
-    setLoading(false);
-  }
+  const now = new Date();
+  const diffMs = expiryDate.getTime() - now.getTime();
+  const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 
-  useEffect(() => {
-    loadWarrantyRecords();
-  }, []);
-
-  useEffect(() => {
-    if (!message) return;
-    const t = setTimeout(() => setMessage(null), 4000);
-    return () => clearTimeout(t);
-  }, [message]);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter((r) => {
-      const imei = r.phone_units?.imei?.toLowerCase() || '';
-      const model = r.phone_units?.models
-        ? `${r.phone_units.models.brand} ${r.phone_units.models.name}`.toLowerCase()
-        : '';
-      const customer = r.sales?.customer_name?.toLowerCase() || '';
-      const phone = r.sales?.customer_phone?.toLowerCase() || '';
-      const invoice = r.sales?.invoice_no?.toLowerCase() || '';
-      return (
-        imei.includes(q) ||
-        model.includes(q) ||
-        customer.includes(q) ||
-        phone.includes(q) ||
-        invoice.includes(q)
-      );
-    });
-  }, [records, searchQuery]);
-
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleDateString('km-KH', {
+  return {
+    saleDateStr: saleDate.toLocaleDateString('km-KH', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-    });
+    }),
+    expiryDateStr: expiryDate.toLocaleDateString('km-KH', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }),
+    daysLeft,
+    isActive: daysLeft >= 0,
   };
+}
 
-  async function handleSendWarrantyNotice(item: WarrantyItem) {
-    setNotifyingId(item.id);
-    setMessage(null);
+export default function WarrantyPage() {
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState<SaleRecord[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [warrantyMonths, setWarrantyMonths] = useState<number>(3);
+  const [showScanner, setShowScanner] = useState(false);
+  const [selectedInvoice, setSelectedInvoice] = useState<SaleRecord | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  async function runSearch(searchTerm: string) {
+    const q = searchTerm.trim();
+    if (!q) return;
+    setLoading(true);
+    setErrorMsg(null);
+    setHasSearched(true);
     try {
-      const modelName = item.phone_units?.models
-        ? `${item.phone_units.models.brand} ${item.phone_units.models.name}`
-        : 'ទូរស័ព្ទ';
-      const invoiceNo = item.sales?.invoice_no || '-';
-      const customerName = item.sales?.customer_name || 'អតិថិជនទូទៅ';
-      const customerPhone = item.sales?.customer_phone || '-';
-      const purchaseDate = formatDate(item.sales?.created_at || item.created_at);
-
-      const notes = [
-        '━━━━━━━━━━━━━━',
-        `🧾 វិក្កយបត្រ: ${invoiceNo}`,
-        `👤 អតិថិជន: ${customerName} (${customerPhone})`,
-        `📅 កាលបរិច្ឆេទទិញ: ${purchaseDate}`,
-        `🛡️ ស្ថានភាព: បានផ្ទៀងផ្ទាត់ការធានា`,
-      ].join('\n');
-
-      const res = await fetch('/api/telegram/notify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          event: 'sale',
-          title: `🛡️ ឆែកការធានា | ${modelName}`,
-          imei: item.phone_units?.imei || undefined,
-          storage: item.phone_units?.storage || undefined,
-          color: item.phone_units?.color || undefined,
-          sellPrice: Number(item.sell_price || 0),
-          notes,
-        }),
+      const res = await fetch(`/api/warranty?q=${encodeURIComponent(q)}`, {
+        cache: 'no-store',
       });
-
-      const data = await res.json();
-      if (data?.ok) {
-        setMessage({
-          type: 'success',
-          text: `បានផ្ញើព័ត៌មានធានា (${invoiceNo}) ចូល Telegram រួចរាល់!`,
-        });
-      } else {
-        setMessage({
-          type: 'error',
-          text: data?.error || 'មិនអាចផ្ញើដំណឹងធានាបានទេ',
-        });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error || 'មិនអាចស្វែងរកបានទេ');
       }
+      setResults(json.data || []);
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការផ្ញើដំណឹង';
-      setMessage({ type: 'error', text: errMsg });
+      setErrorMsg(err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការស្វែងរក');
+      setResults([]);
     } finally {
-      setNotifyingId(null);
+      setLoading(false);
     }
   }
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    runSearch(query);
+  }
+
+  function handleCameraScan(code: string) {
+    setShowScanner(false);
+    setQuery(code);
+    runSearch(code);
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 min-w-0">
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          #printable-warranty-receipt,
+          #printable-warranty-receipt * {
+            visibility: visible !important;
+          }
+          #printable-warranty-receipt {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            box-shadow: none !important;
+            border: none !important;
+            background: white !important;
+            padding: 20px !important;
+            margin: 0 !important;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#0b1322]">ឆែកការធានា (Warranty)</h1>
-          <p className="text-sm text-slate-500">
-            ស្វែងរកប្រវត្តិលក់ និងការធានាតាមលេខ IMEI លេខទូរស័ព្ទ ឬលេខវិក្កយបត្រ
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322] flex items-center gap-2">
+            <ShieldCheck className="h-6 w-6 text-[#d4af37]" />
+            <span>ពិនិត្យការធានា & វិក្កយបត្រ</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500">
+            ស្កេន IMEI ឬវាយលេខវិក្កយបត្រ (INV-xxxxxx) / លេខទូរស័ព្ទអតិថិជន
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadWarrantyRecords}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm w-fit"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>ធ្វើបច្ចុប្បន្នភាព</span>
-        </button>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-500">គណនាធានា:</span>
+          <select
+            value={warrantyMonths}
+            onChange={(e) => setWarrantyMonths(Number(e.target.value))}
+            className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-semibold text-[#0b1322] focus:border-[#d4af37] focus:outline-none"
+          >
+            <option value={1}>1 ខែ</option>
+            <option value={3}>3 ខែ</option>
+            <option value={6}>6 ខែ</option>
+            <option value={12}>12 ខែ (1 ឆ្នាំ)</option>
+          </select>
+        </div>
       </div>
 
-      {/* Alert */}
-      {message && (
-        <div
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-xs ${
-            message.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-              : 'border-red-200 bg-red-50 text-red-700'
-          }`}
+      {/* Search Bar */}
+      <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
+        <div className="relative flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="វាយ IMEI, លេខវិក្កយបត្រ (INV-...), ឬលេខទូរស័ព្ទ..."
+            className="w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 py-3 text-sm shadow-sm focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20 focus:outline-none"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-6 py-3 text-sm font-bold text-[#fceabb] hover:bg-slate-800 disabled:opacity-60 transition shrink-0"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span className="truncate">{message.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setMessage(null)}
-            className="rounded-lg p-1 opacity-70 hover:bg-black/5 shrink-0"
-            aria-label="បិទសារ"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {loading ? 'កំពុងស្វែងរក...' : 'ស្វែងរក'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowScanner(true)}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-[#0b1322] hover:bg-slate-50 transition shrink-0"
+        >
+          <ScanBarcode className="h-4 w-4 text-[#d4af37]" />
+          <span>ស្កេន IMEI</span>
+        </button>
+      </form>
+
+      {errorMsg && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {errorMsg}
         </div>
       )}
 
-      {/* កាតសង្ខេប */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="rounded-2xl bg-[#0b1322] border border-[#d4af37]/40 p-5 shadow-sm flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d4af37]/20 text-[#fceabb] shrink-0">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-300">ទូរស័ព្ទលក់ចេញសរុប</p>
-            <p className="text-2xl font-bold text-[#fceabb]">
-              {loading ? '...' : records.length}{' '}
-              <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
-            </p>
-          </div>
+      {/* Results */}
+      {!hasSearched ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center text-sm text-slate-400">
+          សូមវាយ ឬស្កេន IMEI ដើម្បីពិនិត្យមើលព័ត៌មានធានា និងបោះពុម្ពវិក្កយបត្រឡើងវិញ
         </div>
-
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
-            <CheckCircle2 className="h-6 w-6" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">លទ្ធផលស្វែងរក</p>
-            <p className="text-2xl font-bold text-[#0b1322]">
-              {loading ? '...' : filteredRecords.length}{' '}
-              <span className="text-sm font-normal text-slate-400">កំណត់ត្រា</span>
-            </p>
-          </div>
+      ) : loading ? (
+        <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-400 border border-slate-200/80">
+          កំពុងស្វែងរកទិន្នន័យ...
         </div>
-      </div>
-
-      {/* ប្រអប់ស្វែងរក */}
-      <div className="relative">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="វាយ ឬស្កេន IMEI, លេខវិក្កយបត្រ, ឈ្មោះ ឬលេខទូរស័ព្ទភ្ញៀវ..."
-          className="w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 py-3 text-sm shadow-sm focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20 focus:outline-none transition"
-        />
-      </div>
-
-      {/* តារាងប្រវត្តិលក់ & ធានា */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-          <FileText className="h-4 w-4 text-[#0b1322]" />
-          <h2 className="font-bold text-[#0b1322] text-sm">
-            បញ្ជីប្រវត្តិការធានា ({filteredRecords.length})
-          </h2>
+      ) : results.length === 0 ? (
+        <div className="rounded-2xl bg-white p-10 text-center text-sm text-slate-500 border border-slate-200/80">
+          រកមិនឃើញវិក្កយបត្រ ឬ IMEI ត្រូវនឹងការស្វែងរកទេ
         </div>
-
-        {loading ? (
-          <p className="p-10 text-center text-sm text-slate-400">កំពុងទាញទិន្នន័យ...</p>
-        ) : filteredRecords.length === 0 ? (
-          <p className="p-10 text-center text-sm text-slate-400">
-            {searchQuery ? 'រកមិនឃើញទិន្នន័យត្រូវនឹងការស្វែងរកទេ' : 'មិនទាន់មានប្រវត្តិលក់នៅឡើយទេ'}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500 border-b border-slate-100">
-                <tr>
-                  <th className="px-5 py-3 font-semibold">វិក្កយបត្រ</th>
-                  <th className="px-5 py-3 font-semibold">ម៉ូដែល / IMEI</th>
-                  <th className="px-5 py-3 font-semibold">អតិថិជន</th>
-                  <th className="px-5 py-3 font-semibold">កាលបរិច្ឆេទទិញ</th>
-                  <th className="px-5 py-3 font-semibold text-right">តម្លៃលក់</th>
-                  <th className="px-5 py-3 font-semibold text-right">Telegram</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredRecords.map((item) => {
-                  const modelName = item.phone_units?.models
-                    ? `${item.phone_units.models.brand} ${item.phone_units.models.name}`
-                    : 'ទូរស័ព្ទ';
-                  const isSending = notifyingId === item.id;
-                  return (
-                    <tr key={item.id} className="hover:bg-slate-50/80 transition">
-                      <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#0b1322]">
-                        {item.sales?.invoice_no || '-'}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <Smartphone className="h-4 w-4 text-[#b88b1e] shrink-0" />
-                          <div>
-                            <p className="font-bold text-[#0b1322] text-xs">{modelName}</p>
-                            <p className="text-[11px] font-mono text-slate-500">
-                              {item.phone_units?.imei || '-'}
-                              {item.phone_units?.storage ? ` • ${item.phone_units.storage}` : ''}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-xs">
-                        <div className="flex items-center gap-1.5 text-slate-800 font-medium">
-                          <User className="h-3.5 w-3.5 text-slate-400" />
-                          <span>{item.sales?.customer_name || 'អតិថិជនទូទៅ'}</span>
-                        </div>
-                        {item.sales?.customer_phone && (
-                          <div className="flex items-center gap-1.5 text-slate-500 mt-0.5">
-                            <Phone className="h-3 w-3 text-slate-400" />
-                            <span>{item.sales.customer_phone}</span>
-                          </div>
+      ) : (
+        <div className="space-y-4">
+          {results.map((sale) => {
+            const w = getWarrantyInfo(sale.created_at, warrantyMonths);
+            return (
+              <div
+                key={sale.id}
+                className="rounded-2xl bg-white border border-slate-200/80 shadow-sm p-5 space-y-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-[#0b1322] text-base">
+                        {sale.invoice_no}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          w.isActive
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-red-50 text-red-700 border border-red-200'
+                        }`}
+                      >
+                        {w.isActive ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>នៅមានធានា ({w.daysLeft} ថ្ងៃទៀត)</span>
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            <span>ផុតកំណត់ធានា ({Math.abs(w.daysLeft)} ថ្ងៃមុន)</span>
+                          </>
                         )}
-                      </td>
-                      <td className="px-5 py-3.5 text-xs text-slate-600">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                          <span>{formatDate(item.sales?.created_at || item.created_at)}</span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-bold text-[#b88b1e]">
-                        ${Number(item.sell_price || 0).toLocaleString()}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          disabled={isSending}
-                          onClick={() => handleSendWarrantyNotice(item)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b1322] border border-[#d4af37]/40 px-3 py-1.5 text-[11px] font-semibold text-[#fceabb] hover:bg-slate-800 disabled:opacity-50 transition"
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-4 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <User className="h-3.5 w-3.5" />
+                        {sale.customer_name || 'អតិថិជនទូទៅ'}
+                      </span>
+                      {sale.customer_phone && (
+                        <span className="inline-flex items-center gap-1">
+                          <Phone className="h-3.5 w-3.5" />
+                          {sale.customer_phone}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3.5 w-3.5" />
+                        ទិញ: {w.saleDateStr} • ផុត: {w.expiryDateStr}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedInvoice(sale)}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shrink-0"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-[#d4af37]" />
+                    <span>បោះពុម្ពវិក្កយបត្រ</span>
+                  </button>
+                </div>
+
+                {/* Items */}
+                <div className="space-y-2">
+                  {sale.sale_items.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">
+                      (វិក្កយបត្រចាស់មិនទាន់មានទិន្នន័យគ្រឿងភ្ជាប់)
+                    </p>
+                  ) : (
+                    sale.sale_items.map((item) => {
+                      const u = item.phone_units;
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-3 border border-slate-100"
                         >
-                          <Send className="h-3 w-3 text-[#d4af37]" />
-                          <span>{isSending ? 'កំពុងផ្ញើ...' : 'ផ្ញើធានា'}</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Smartphone className="h-5 w-5 text-slate-400 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-[#0b1322] truncate">
+                                {u?.models
+                                  ? `${u.models.brand} ${u.models.name}`
+                                  : 'ទូរស័ព្ទ'}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {u?.storage || '-'} • {u?.color || '-'} •{' '}
+                                <span className="font-mono text-slate-600">
+                                  IMEI: {u?.imei || '-'}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+                          <p className="font-bold text-emerald-600 text-sm">
+                            ${Number(item.sell_price ?? u?.sell_price ?? 0).toLocaleString()}
+                          </p>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-sm">
+                  <span className="text-slate-500">
+                    ទូទាត់តាម: <strong className="text-[#0b1322]">{sale.payment_method}</strong>
+                  </span>
+                  <span className="font-bold text-[#b88b1e] text-base">
+                    សរុប: ${Number(sale.total_amount || 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Print Receipt Modal */}
+      {selectedInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div
+            id="printable-warranty-receipt"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between border-b border-dashed border-slate-300 pb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.jpg"
+                  alt="HM Phone Shop"
+                  className="h-12 w-12 rounded-full object-cover border border-[#d4af37]/50"
+                />
+                <div>
+                  <h3 className="font-bold text-[#0b1322] text-base">ហាង ហ៊ា ម៉ៅ</h3>
+                  <p className="text-[11px] font-medium text-[#b88b1e]">HM Phone Shop</p>
+                  <p className="text-[10px] text-slate-500">វិក្កយបត្រច្បាប់ចម្លង (Reprint)</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedInvoice(null)}
+                className="no-print p-1 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 border-b border-dashed border-slate-300 pb-3">
+              <div>
+                <p>
+                  <span className="text-slate-400">លេខវិក្កយបត្រ:</span>{' '}
+                  <strong className="font-mono text-[#0b1322]">
+                    {selectedInvoice.invoice_no}
+                  </strong>
+                </p>
+                <p>
+                  <span className="text-slate-400">ថ្ងៃទិញ:</span>{' '}
+                  {getWarrantyInfo(selectedInvoice.created_at, warrantyMonths).saleDateStr}
+                </p>
+              </div>
+              <div className="text-right">
+                <p>
+                  <span className="text-slate-400">អតិថិជន:</span>{' '}
+                  <strong className="text-[#0b1322]">
+                    {selectedInvoice.customer_name || 'អតិថិជនទូទៅ'}
+                  </strong>
+                </p>
+                {selectedInvoice.customer_phone && <p>{selectedInvoice.customer_phone}</p>}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
+              {selectedInvoice.sale_items.map((item) => {
+                const u = item.phone_units;
+                return (
+                  <div key={item.id} className="flex justify-between text-xs gap-2">
+                    <div>
+                      <p className="font-bold text-[#0b1322]">
+                        {u?.models ? `${u.models.brand} ${u.models.name}` : 'ទូរស័ព្ទ'}
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        {u?.storage || '-'} • {u?.color || '-'}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400">
+                        IMEI: {u?.imei || '-'}
+                      </p>
+                    </div>
+                    <p className="font-bold text-[#0b1322]">
+                      ${Number(item.sell_price ?? u?.sell_price ?? 0).toLocaleString()}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-between items-center text-base font-bold text-[#0b1322]">
+              <span>សរុប:</span>
+              <span className="text-[#b88b1e]">
+                ${Number(selectedInvoice.total_amount || 0).toLocaleString()}
+              </span>
+            </div>
+
+            <div className="no-print flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 py-2.5 text-sm font-bold text-[#fceabb] hover:bg-slate-800 transition"
+              >
+                <Printer className="h-4 w-4 text-[#d4af37]" />
+                <span>បោះពុម្ព (Print)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedInvoice(null)}
+                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                បិទ
+              </button>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {showScanner && (
+        <ImeiScannerModal
+          onScan={handleCameraScan}
+          onClose={() => setShowScanner(false)}
+        />
+      )}
     </div>
   );
 }
