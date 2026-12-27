@@ -44,6 +44,15 @@ function getPhonePreviewSrc(phone: PhoneUnit): string {
   return (phone.image_url || phone.models?.image_url || '').trim();
 }
 
+async function getStaffAuthHeaders(): Promise<HeadersInit> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
 export default function StockPage() {
   const [phones, setPhones] = useState<PhoneUnit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,7 +85,11 @@ export default function StockPage() {
 
     const res = await fetchWithRetry<PhoneUnit[]>(
       async () => {
-        const response = await fetch('/api/stock', { cache: 'no-store' });
+        const authHeaders = await getStaffAuthHeaders();
+        const response = await fetch('/api/stock', {
+          headers: authHeaders,
+          cache: 'no-store',
+        });
         const json = await response.json();
         if (!response.ok) {
           throw new Error(json?.error || `HTTP ${response.status}`);
