@@ -1,108 +1,166 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
 
-function getSupabaseServerClient() {
+function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
+  if (!url || !key) {
+    throw new Error('Missing Supabase env variables');
+  }
   return createClient(url, key);
 }
 
-export async function POST(req: Request) {
+// គណនាចំណុចចាប់ផ្ដើម និងបញ្ចប់នៃថ្ងៃនេះតាមម៉ោងកម្ពុជា (UTC+7)
+function getCambodiaTodayRange() {
+  const now = new Date();
+  const khOffsetMs = 7 * 60 * 60 * 1000;
+  const khNow = new Date(now.getTime() + khOffsetMs);
+
+  const year = khNow.getUTCFullYear();
+  const month = khNow.getUTCMonth();
+  const date = khNow.getUTCDate();
+
+  const startUtc = new Date(Date.UTC(year, month, date, 0, 0, 0) - khOffsetMs);
+  const endUtc = new Date(Date.UTC(year, month, date, 23, 59, 59, 999) - khOffsetMs);
+
+  const dateLabel = `${String(date).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}/${year}`;
+  return { startIso: startUtc.toISOString(), endIso: endUtc.toISOString(), dateLabel };
+}
+
+export async function GET() {
   try {
-    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
-    const salesTopicId = process.env.TELEGRAM_SALES_TOPIC_ID;
-    const stockTopicId = process.env.TELEGRAM_STOCK_TOPIC_ID;
+    const topicId =
+      process.env.TELEGRAM_REPORT_TOPIC_ID ||
+      process.env.TELEGRAM_SALES_TOPIC_ID ||
+      undefined;
 
-    if (!token || !chatId) {
+    if (!botToken || !chatId) {
       return NextResponse.json(
-        { ok: false, error: "Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID" },
+        { error: 'Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID' },
         { status: 500 }
       );
     }
 
-    const supabase = getSupabaseServerClient();
-    if (!supabase) {
-      return NextResponse.json(
-        { ok: false, error: "Missing Supabase env vars" },
-        { status: 500 }
-      );
+    const supabase = getSupabase();
+    const { startIso, endIso, dateLabel } = getCambodiaTodayRange();
+
+    // 1. ទាញការលក់ថ្ងៃនេះ
+    const { data: sales, error: salesError } = await supabase
+      .from('sales')
+      .select('id, invoice_no, total_amount, discount, payment_method, created_at')
+      .gte('created_at', startIso)
+      .lte('created_at', endIso);
+
+    if (salesError) {
+      return NextResponse.json({ error: salesError.message }, { status: 500 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const targetTopic = body?.topic === "stock" ? stockTopicId : salesTopicId;
+    const todaySales = sales ?? [];
+    const saleIds = todaySales.map((s) => s.id);
 
-    const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    let totalRevenue = 0;
+    let totalDiscount = 0;
+    let cashTotal = 0;
+    let abaTotal = 0;
+    let installmentTotal = 0;
 
-    const [{ data: todaySales }, { data: inStockPhones }, { data: accessories }] =
-      await Promise.all([
-        supabase
-          .from("sales")
-          .select("id, total_amount, discount, payment_method")
-          .gte("created_at", startOfDay),
-        supabase.from("phone_units").select("id, sell_price").eq("status", "in_stock"),
-        supabase.from("accessories").select("id, quantity, sell_price"),
-      ]);
+    for (const s of todaySales) {
+      const amt = Number(s.total_amount || 0);
+      totalRevenue += amt;
+      totalDiscount += Number(s.discount || 0);
+      if (s.payment_method === 'cash') cashTotal += amt;
+      else if (s.payment_method === 'aba') abaTotal += amt;
+      else if (s.payment_method === 'installment') installmentTotal += amt;
+    }
 
-    const salesList = todaySales || [];
-    const invoiceCount = salesList.length;
-    const revenueTotal = salesList.reduce(
-      (sum, row) => sum + Number(row.total_amount || 0),
-      0
-    );
-    const discountTotal = salesList.reduce(
-      (sum, row) => sum + Number(row.discount || 0),
-      0
-    );
+    // 2. ទាញចំនួនគ្រឿងដែលលក់បាន និងគណនាចំណេញប៉ាន់ស្មាន
+    let unitsSold = 0;
+    let totalCostSold = 0;
 
-    const phoneStockCount = (inStockPhones || []).length;
-    const accQtyTotal = (accessories || []).reduce(
-      (sum, row) => sum + Number(row.quantity || 0),
-      0
-    );
+    if (saleIds.length > 0) {
+      const { data: saleItems } = await supabase
+        .from('sale_items')
+        .select('sell_price, phone_units(cost_price)')
+        .in('sale_id', saleIds);
 
-    const dateLabel = now.toLocaleDateString("km-KH", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
+      if (saleItems) {
+        unitsSold = saleItems.length;
+        for (const item of saleItems) {
+          const unit = item.phone_units as { cost_price?: number } | null;
+          totalCostSold += Number(unit?.cost_price || 0);
+        }
+      }
+    }
 
-    const text = [
-      "📊 <b>របាយការណ៍សរុបប្រចាំថ្ងៃ (Daily Summary)</b>",
-      `📅 កាលបរិច្ឆេទ: <b>${dateLabel}</b>`,
-      "━━━━━━━━━━━━━━",
-      `🧾 ចំនួនវិក្កយបត្រលក់: <b>${invoiceCount}</b>`,
-      `💰 ចំណូលសរុបថ្ងៃនេះ: <b>$${revenueTotal.toLocaleString()}</b>`,
-      discountTotal > 0 ? `🔻 បញ្ចុះតម្លៃសរុប: $${discountTotal.toLocaleString()}` : null,
-      "━━━━━━━━━━━━━━",
-      `📱 ទូរស័ព្ទនៅសល់ក្នុងស្តុក: <b>${phoneStockCount} គ្រឿង</b>`,
-      `🎧 គ្រឿងបន្លាស់នៅសល់: <b>${accQtyTotal} ដុំ</b>`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const estimatedProfit = totalRevenue - totalCostSold;
+
+    // 3. ទាញចំនួនស្តុកដែលនៅសល់ (in_stock)
+    const { count: remainingStock } = await supabase
+      .from('phone_units')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'in_stock');
+
+    // 4. រៀបចំសាររបាយការណ៍
+    const messageLines = [
+      `📊 <b>របាយការណ៍បូកសរុបប្រចាំថ្ងៃ (Daily Report)</b>`,
+      `🏪 ហាង ហ៊ា ម៉ៅ (HM Phone Shop)`,
+      `📅 ថ្ងៃទី: <b>${dateLabel}</b>`,
+      `━━━━━━━━━━━━━━`,
+      `🧾 វិក្កយបត្រសរុប: <b>${todaySales.length}</b>`,
+      `📱 ចំនួនគ្រឿងលក់បាន: <b>${unitsSold} គ្រឿង</b>`,
+      `💰 ចំណូលសរុប: <b>$${totalRevenue.toLocaleString()}</b>`,
+      totalDiscount > 0 ? `🔻 បញ្ចុះតម្លៃសរុប: $${totalDiscount.toLocaleString()}` : null,
+      totalCostSold > 0
+        ? `📈 ចំណេញប៉ាន់ស្មាន: <b>${estimatedProfit >= 0 ? '+' : ''}$${estimatedProfit.toLocaleString()}</b>`
+        : null,
+      `━━━━━━━━━━━━━━`,
+      `💳 <b>តាមវិធីទូទាត់៖</b>`,
+      `• សាច់ប្រាក់ (Cash): $${cashTotal.toLocaleString()}`,
+      `• ABA / KHQR: $${abaTotal.toLocaleString()}`,
+      installmentTotal > 0 ? `• បង់រំលស់: $${installmentTotal.toLocaleString()}` : null,
+      `━━━━━━━━━━━━━━`,
+      `📦 ស្តុកនៅសល់: <b>${remainingStock ?? 0} គ្រឿង</b>`,
+    ].filter(Boolean);
 
     const payload: Record<string, unknown> = {
       chat_id: chatId,
-      text,
-      parse_mode: "HTML",
+      text: messageLines.join('\n'),
+      parse_mode: 'HTML',
     };
 
-    if (targetTopic) {
-      payload.message_thread_id = Number(targetTopic);
+    if (topicId) {
+      payload.message_thread_id = Number(topicId);
     }
 
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+    const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
 
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.ok ? 200 : res.status });
+    const tgJson = await tgRes.json();
+    if (!tgRes.ok || !tgJson.ok) {
+      return NextResponse.json(
+        { error: tgJson?.description || 'Failed to send Telegram report' },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      date: dateLabel,
+      summary: {
+        invoices: todaySales.length,
+        unitsSold,
+        totalRevenue,
+        estimatedProfit,
+        remainingStock: remainingStock ?? 0,
+      },
+    });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    const message = err instanceof Error ? err.message : 'Failed to generate daily report';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
