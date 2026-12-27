@@ -5,7 +5,9 @@ import {
   Search,
   ShoppingCart,
   Smartphone,
+  Headphones,
   Plus,
+  Minus,
   CheckCircle2,
   Banknote,
   QrCode,
@@ -38,6 +40,32 @@ interface PhoneUnit {
   models: { brand: string; name: string; image_url?: string | null } | null;
 }
 
+interface AccessoryUnit {
+  id: string;
+  name: string;
+  category: string;
+  brand?: string | null;
+  color?: string | null;
+  sell_price: number;
+  quantity: number;
+  image_url?: string | null;
+}
+
+interface CartItem {
+  key: string;
+  item_type: 'phone' | 'accessory';
+  id: string; // phone_unit_id ឬ accessory_id
+  phone_unit_id?: string;
+  accessory_id?: string;
+  title: string;
+  subtitle: string;
+  imei?: string;
+  image_url?: string | null;
+  qty: number;
+  maxQty: number;
+  sell_price: number;
+}
+
 interface InvoiceData {
   invoiceNo: string;
   dateStr: string;
@@ -46,7 +74,7 @@ interface InvoiceData {
   salesperson: string;
   warrantyMonths: string;
   freebiesNote: string;
-  items: PhoneUnit[];
+  items: CartItem[];
   subtotal: number;
   discount: number;
   totalAmount: number;
@@ -82,10 +110,12 @@ function getPhonePreviewSrc(phone: PhoneUnit): string {
 }
 
 export default function PosPage() {
+  const [activeTab, setActiveTab] = useState<'phones' | 'accessories'>('phones');
   const [phones, setPhones] = useState<PhoneUnit[]>([]);
+  const [accessories, setAccessories] = useState<AccessoryUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [cart, setCart] = useState<PhoneUnit[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
   const [mobileTab, setMobileTab] = useState<'stock' | 'cart'>('stock');
 
   // ព័ត៌មានអតិថិជន និងការទូទាត់
@@ -104,7 +134,7 @@ export default function PosPage() {
   const [installmentMonths, setInstallmentMonths] = useState<string>('12');
 
   // កែតម្លៃក្នុងកន្ត្រក
-  const [editingCartId, setEditingCartId] = useState<string | null>(null);
+  const [editingCartKey, setEditingCartKey] = useState<string | null>(null);
   const [editingPrice, setEditingPrice] = useState<string>('');
 
   // ផ្ទាំង Popup មើល QR ធនាគារ, កាមេរ៉ាស្កេន IMEI និងផ្ទាំងវិក្កយបត្រ
@@ -138,13 +168,14 @@ export default function PosPage() {
     }
   }
 
-  async function loadInStockPhones() {
+  async function loadPosCatalog() {
     setLoading(true);
     try {
       const res = await fetch('/api/pos', { cache: 'no-store' });
       const json = await res.json();
       if (res.ok && json.data) {
         setPhones(json.data as PhoneUnit[]);
+        setAccessories((json.accessories || []) as AccessoryUnit[]);
       } else {
         setMessage({
           type: 'error',
@@ -162,7 +193,7 @@ export default function PosPage() {
   }
 
   useEffect(() => {
-    loadInStockPhones();
+    loadPosCatalog();
   }, []);
 
   const filteredPhones = useMemo(() => {
@@ -179,14 +210,94 @@ export default function PosPage() {
     });
   }, [phones, searchQuery]);
 
-  function addToCart(phone: PhoneUnit) {
+  const filteredAccessories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return accessories;
+    return accessories.filter((a) => {
+      return (
+        a.name.toLowerCase().includes(q) ||
+        (a.category || '').toLowerCase().includes(q) ||
+        (a.brand || '').toLowerCase().includes(q) ||
+        (a.color || '').toLowerCase().includes(q)
+      );
+    });
+  }, [accessories, searchQuery]);
+
+  function addPhoneToCart(phone: PhoneUnit) {
     setMessage(null);
-    if (cart.some((item) => item.id === phone.id)) {
+    const key = `phone-${phone.id}`;
+    if (cart.some((item) => item.key === key)) {
       setMessage({ type: 'error', text: `IMEI ${phone.imei} មាននៅក្នុងកន្ត្រករួចហើយ!` });
       return;
     }
-    setCart((prev) => [...prev, phone]);
-    setMessage({ type: 'success', text: `បានដាក់ ${phone.models?.name || 'ទូរស័ព្ទ'} ចូលកន្ត្រក` });
+    const title = phone.models ? `${phone.models.brand} ${phone.models.name}` : 'ទូរស័ព្ទ';
+    setCart((prev) => [
+      ...prev,
+      {
+        key,
+        item_type: 'phone',
+        id: phone.id,
+        phone_unit_id: phone.id,
+        title,
+        subtitle: `${phone.storage} • ${phone.color || '-'}`,
+        imei: phone.imei,
+        image_url: getPhonePreviewSrc(phone) || null,
+        qty: 1,
+        maxQty: 1,
+        sell_price: Number(phone.sell_price || 0),
+      },
+    ]);
+    setMessage({ type: 'success', text: `បានដាក់ ${title} ចូលកន្ត្រក` });
+  }
+
+  function addAccessoryToCart(acc: AccessoryUnit) {
+    setMessage(null);
+    const key = `acc-${acc.id}`;
+    const existing = cart.find((item) => item.key === key);
+    if (existing) {
+      if (existing.qty >= acc.quantity) {
+        setMessage({ type: 'error', text: `ស្តុក ${acc.name} មានត្រឹម ${acc.quantity} ដុំ` });
+        return;
+      }
+      setCart((prev) =>
+        prev.map((item) => (item.key === key ? { ...item, qty: item.qty + 1 } : item))
+      );
+      setMessage({ type: 'success', text: `បន្ថែមចំនួន ${acc.name} ក្នុងកន្ត្រក` });
+      return;
+    }
+    setCart((prev) => [
+      ...prev,
+      {
+        key,
+        item_type: 'accessory',
+        id: acc.id,
+        accessory_id: acc.id,
+        title: acc.name,
+        subtitle: `${acc.category}${acc.color ? ` • ${acc.color}` : ''}`,
+        image_url: acc.image_url || null,
+        qty: 1,
+        maxQty: Math.max(1, Number(acc.quantity || 1)),
+        sell_price: Number(acc.sell_price || 0),
+      },
+    ]);
+    setMessage({ type: 'success', text: `បានដាក់ ${acc.name} ចូលកន្ត្រក` });
+  }
+
+  function updateCartQty(key: string, delta: number) {
+    setCart((prev) =>
+      prev
+        .map((item) => {
+          if (item.key !== key || item.item_type === 'phone') return item;
+          const nextQty = item.qty + delta;
+          if (nextQty <= 0) return null;
+          if (nextQty > item.maxQty) {
+            setMessage({ type: 'error', text: `ស្តុក ${item.title} មានត្រឹម ${item.maxQty} ដុំ` });
+            return item;
+          }
+          return { ...item, qty: nextQty };
+        })
+        .filter(Boolean) as CartItem[]
+    );
   }
 
   function handleSearchSubmit(e: React.FormEvent) {
@@ -194,24 +305,30 @@ export default function PosPage() {
     const q = searchQuery.trim();
     if (!q) return;
 
-    const exact = phones.find((p) => p.imei === q);
-    if (exact) {
-      addToCart(exact);
+    if (activeTab === 'phones') {
+      const exact = phones.find((p) => p.imei === q);
+      if (exact) {
+        addPhoneToCart(exact);
+        setSearchQuery('');
+      } else if (filteredPhones.length === 1) {
+        addPhoneToCart(filteredPhones[0]);
+        setSearchQuery('');
+      } else {
+        setMessage({ type: 'error', text: 'រកមិនឃើញទូរស័ព្ទដែលមាន IMEI នេះនៅក្នុងស្តុកទេ' });
+      }
+    } else if (filteredAccessories.length === 1) {
+      addAccessoryToCart(filteredAccessories[0]);
       setSearchQuery('');
-    } else if (filteredPhones.length === 1) {
-      addToCart(filteredPhones[0]);
-      setSearchQuery('');
-    } else {
-      setMessage({ type: 'error', text: 'រកមិនឃើញទូរស័ព្ទដែលមាន IMEI នេះនៅក្នុងស្តុកទេ' });
     }
   }
 
   function handleCameraScan(code: string) {
     setShowScanner(false);
+    setActiveTab('phones');
     setSearchQuery(code);
     const exact = phones.find((p) => p.imei === code);
     if (exact) {
-      addToCart(exact);
+      addPhoneToCart(exact);
       setSearchQuery('');
     } else {
       setMessage({
@@ -221,17 +338,17 @@ export default function PosPage() {
     }
   }
 
-  function removeFromCart(id: string) {
-    setCart((prev) => prev.filter((item) => item.id !== id));
-    if (editingCartId === id) setEditingCartId(null);
+  function removeFromCart(key: string) {
+    setCart((prev) => prev.filter((item) => item.key !== key));
+    if (editingCartKey === key) setEditingCartKey(null);
   }
 
-  function saveEditedPrice(id: string) {
+  function saveEditedPrice(key: string) {
     const newPrice = Math.max(0, Number(editingPrice || 0));
     setCart((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, sell_price: newPrice } : item))
+      prev.map((item) => (item.key === key ? { ...item, sell_price: newPrice } : item))
     );
-    setEditingCartId(null);
+    setEditingCartKey(null);
   }
 
   function toggleFreebie(item: string) {
@@ -247,7 +364,10 @@ export default function PosPage() {
   }
 
   // គណនាទឹកប្រាក់
-  const subtotal = cart.reduce((sum, item) => sum + Number(item.sell_price || 0), 0);
+  const subtotal = cart.reduce(
+    (sum, item) => sum + Number(item.sell_price || 0) * item.qty,
+    0
+  );
   const discountNum = Math.max(0, Number(discount || 0));
   const totalAmount = Math.max(0, subtotal - discountNum);
   const totalKHR = Math.round(totalAmount * 4100);
@@ -256,6 +376,7 @@ export default function PosPage() {
 
   const downPaymentNum = Math.max(0, Number(downPayment || 0));
   const remainingInstallment = Math.max(0, totalAmount - downPaymentNum);
+  const totalCartUnits = cart.reduce((sum, item) => sum + item.qty, 0);
 
   async function handleCheckout() {
     if (cart.length === 0) return;
@@ -294,7 +415,15 @@ export default function PosPage() {
           totalAmount,
           discount: discountNum,
           paymentMethod,
-          items: cart.map((item) => ({ id: item.id, sell_price: item.sell_price })),
+          items: cart.map((item) => ({
+            id: item.id,
+            item_type: item.item_type,
+            phone_unit_id: item.phone_unit_id,
+            accessory_id: item.accessory_id,
+            item_name: item.title,
+            qty: item.qty,
+            sell_price: item.sell_price,
+          })),
         }),
       });
 
@@ -303,13 +432,13 @@ export default function PosPage() {
         throw new Error(posResult?.error || 'មិនអាចរក្សាទុកវិក្កយបត្របានទេ');
       }
 
-      // ផ្ញើដំណឹងចូល Telegram Topic: Sales (ម៉ូតទី ១ មាន Icon ស្អាតៗ)
+      // ផ្ញើដំណឹងចូល Telegram Topic: Sales
       try {
         const firstItem = cart[0];
         const titleText =
-          cart.length === 1
-            ? `${firstItem.models ? `${firstItem.models.brand} ${firstItem.models.name}` : 'Phone'} | ${invoiceNo}`
-            : `${cart.length} គ្រឿង | ${invoiceNo}`;
+          cart.length === 1 && firstItem.item_type === 'phone'
+            ? `${firstItem.title} | ${invoiceNo}`
+            : `${totalCartUnits} មុខ/គ្រឿង | ${invoiceNo}`;
 
         const notesParts = [
           discountNum > 0 ? `🔻 បញ្ចុះតម្លៃ: $${discountNum.toLocaleString()}` : null,
@@ -319,11 +448,12 @@ export default function PosPage() {
           `🧑‍💼 អ្នកលក់: ${salesperson}`,
           `🛡️ ធានា: ${warrantyMonths === '0' ? 'គ្មានធានា' : `${warrantyMonths} ខែ`}`,
           freebiesNote.trim() ? `🎁 កាដូថែម: ${freebiesNote.trim()}` : null,
-          cart.length > 1
+          cart.length > 1 || firstItem.item_type === 'accessory'
             ? `━━━━━━━━━━━━━━\n📋 បញ្ជី:\n${cart
-                .map(
-                  (i) =>
-                    `• ${i.models ? `${i.models.brand} ${i.models.name}` : 'Phone'} (${i.storage}) IMEI: ${i.imei} - $${Number(i.sell_price).toLocaleString()}`
+                .map((i) =>
+                  i.item_type === 'phone'
+                    ? `• ${i.title} (${i.subtitle}) IMEI: ${i.imei} - $${Number(i.sell_price).toLocaleString()}`
+                    : `• ${i.title} x${i.qty} - $${(Number(i.sell_price) * i.qty).toLocaleString()}`
                 )
                 .join('\n')}`
             : null,
@@ -335,10 +465,8 @@ export default function PosPage() {
           body: JSON.stringify({
             event: 'sale',
             title: titleText,
-            imei: cart.length === 1 ? firstItem.imei : undefined,
-            storage: cart.length === 1 ? firstItem.storage : undefined,
-            color: cart.length === 1 ? firstItem.color : undefined,
-            quantity: cart.length,
+            imei: cart.length === 1 && firstItem.item_type === 'phone' ? firstItem.imei : undefined,
+            quantity: totalCartUnits,
             sellPrice: totalAmount,
             notes: notesParts.join('\n'),
           }),
@@ -347,7 +475,6 @@ export default function PosPage() {
         // មិនឱ្យរំខានការលក់ទេ បើ Telegram API មានបញ្ហា
       }
 
-      // រក្សាទុកទិន្នន័យដើម្បីបើកផ្ទាំងវិក្កយបត្រ (Print Invoice Modal)
       setInvoiceData({
         invoiceNo,
         dateStr: nowStr,
@@ -380,7 +507,7 @@ export default function PosPage() {
       setReceivedAmount('');
       setDownPayment('0');
       setMobileTab('stock');
-      await loadInStockPhones();
+      await loadPosCatalog();
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការលក់';
       setMessage({ type: 'error', text: errMsg });
@@ -391,7 +518,6 @@ export default function PosPage() {
 
   return (
     <div className="space-y-5 min-w-0">
-      {/* CSS សម្រាប់បោះពុម្ពតែផ្ទាំងវិក្កយបត្រ */}
       <style jsx global>{`
         @media print {
           body * {
@@ -424,7 +550,7 @@ export default function PosPage() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">លក់ចេញ (POS)</h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទពីបញ្ជីស្តុកខាងក្រោមដើម្បីដាក់ចូលកន្ត្រក
+            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទ និងគ្រឿងបន្លាស់ដើម្បីដាក់ចូលកន្ត្រក
           </p>
         </div>
         <button
@@ -451,7 +577,7 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* ប៊ូតុងបែងចែកលើទូរស័ព្ទ (Mobile Switch) */}
+      {/* Mobile Switch */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-white p-1.5 border border-slate-200/80 shadow-xs lg:hidden">
         <button
           type="button"
@@ -462,7 +588,7 @@ export default function PosPage() {
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          បញ្ជីស្តុក ({filteredPhones.length})
+          បញ្ជីស្តុក ({activeTab === 'phones' ? filteredPhones.length : filteredAccessories.length})
         </button>
         <button
           type="button"
@@ -473,17 +599,45 @@ export default function PosPage() {
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          កន្ត្រកទំនិញ ({cart.length})
+          កន្ត្រកទំនិញ ({totalCartUnits})
         </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start min-w-0">
-        {/* ផ្នែកខាងឆ្វេង: ប្រអប់ស្កេន + បញ្ជីទូរស័ព្ទ in_stock */}
+        {/* ផ្នែកខាងឆ្វេង: Tabs + ស្វែងរក + បញ្ជី */}
         <div
           className={`${
             mobileTab === 'stock' ? 'block' : 'hidden'
           } lg:block lg:col-span-2 space-y-4 min-w-0`}
         >
+          {/* Tabs */}
+          <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200/80 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('phones')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'phones'
+                  ? 'bg-[#0b1322] text-[#fceabb]'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>ទូរស័ព្ទ ({phones.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('accessories')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'accessories'
+                  ? 'bg-[#0b1322] text-[#fceabb]'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span>គ្រឿងបន្លាស់ ({accessories.length})</span>
+            </button>
+          </div>
+
           <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5 min-w-0">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -491,32 +645,44 @@ export default function PosPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ស្វែងរក IMEI ឬស្វែងរកតាមម៉ូដែល ពណ៌..."
+                placeholder={
+                  activeTab === 'phones'
+                    ? 'ស្វែងរក IMEI ឬស្វែងរកតាមម៉ូដែល ពណ៌...'
+                    : 'ស្វែងរកស្រោម កញ្ចក់ការពារ ខ្សែសាក កាស...'
+                }
                 className="w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 py-3 text-sm shadow-sm focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20 focus:outline-none transition"
               />
             </div>
-            <button
-              type="button"
-              onClick={() => setShowScanner(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/40 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition shadow-sm shrink-0"
-            >
-              <ScanBarcode className="h-4 w-4 text-[#d4af37]" />
-              <span>ស្កេន IMEI</span>
-            </button>
+            {activeTab === 'phones' && (
+              <button
+                type="button"
+                onClick={() => setShowScanner(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/40 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition shadow-sm shrink-0"
+              >
+                <ScanBarcode className="h-4 w-4 text-[#d4af37]" />
+                <span>ស្កេន IMEI</span>
+              </button>
+            )}
           </form>
 
-          {/* បញ្ជីទូរស័ព្ទនៅក្នុងស្តុក */}
+          {/* Catalog Box */}
           <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden min-w-0">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Smartphone className="h-4 w-4 text-[#0b1322] shrink-0" />
+                {activeTab === 'phones' ? (
+                  <Smartphone className="h-4 w-4 text-[#0b1322] shrink-0" />
+                ) : (
+                  <Headphones className="h-4 w-4 text-[#b88b1e] shrink-0" />
+                )}
                 <h2 className="font-bold text-[#0b1322] text-sm truncate">
-                  ទូរស័ព្ទនៅក្នុងស្តុក ({filteredPhones.length} គ្រឿង)
+                  {activeTab === 'phones'
+                    ? `ទូរស័ព្ទនៅក្នុងស្តុក (${filteredPhones.length} គ្រឿង)`
+                    : `គ្រឿងបន្លាស់នៅក្នុងស្តុក (${filteredAccessories.length} មុខ)`}
                 </h2>
               </div>
               <button
                 type="button"
-                onClick={loadInStockPhones}
+                onClick={loadPosCatalog}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-[#0b1322] transition shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -528,82 +694,152 @@ export default function PosPage() {
               <p className="p-10 text-center text-sm text-slate-400">
                 កំពុងទាញយកទិន្នន័យស្តុក...
               </p>
-            ) : filteredPhones.length === 0 ? (
+            ) : activeTab === 'phones' ? (
+              filteredPhones.length === 0 ? (
+                <p className="p-10 text-center text-sm text-slate-400">
+                  {searchQuery
+                    ? 'រកមិនឃើញទូរស័ព្ទត្រូវនឹងការស្វែងរកទេ'
+                    : 'មិនទាន់មានទូរស័ព្ទនៅក្នុងស្តុកទេ (សូមចូលទៅទំព័រ "ទិញចូល")'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-4">
+                  {filteredPhones.map((phone) => {
+                    const inCart = cart.some((c) => c.key === `phone-${phone.id}`);
+                    const previewSrc = getPhonePreviewSrc(phone);
+                    return (
+                      <div
+                        key={phone.id}
+                        className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition min-w-0 ${
+                          inCart
+                            ? 'border-[#d4af37] bg-amber-50/30 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-[#d4af37]/60 hover:shadow-md'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 items-start sm:items-center min-w-0">
+                          <div className="h-16 w-full sm:h-24 sm:w-20 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
+                            {previewSrc ? (
+                              <img
+                                src={previewSrc}
+                                alt={phone.models?.name || 'Phone'}
+                                className="h-full w-full object-contain p-1"
+                                onError={(e) => {
+                                  e.currentTarget.style.display = 'none';
+                                }}
+                              />
+                            ) : (
+                              <Smartphone className="h-8 w-8 text-slate-300" />
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1 w-full">
+                            <h3 className="font-bold text-[#0b1322] text-sm leading-snug truncate">
+                              {phone.models
+                                ? `${phone.models.brand} ${phone.models.name}`
+                                : 'ទូរស័ព្ទ'}
+                            </h3>
+                            <p className="text-xs text-slate-500 truncate">
+                              {phone.storage} • {phone.color || '-'}
+                              {phone.battery_health ? ` • ថ្ម ${phone.battery_health}%` : ''}
+                            </p>
+                            <div className="inline-block max-w-full truncate rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-mono text-slate-500">
+                              IMEI: {phone.imei}
+                            </div>
+                            <p className="font-bold text-emerald-600 text-base pt-0.5">
+                              ${Number(phone.sell_price || 0).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={inCart}
+                          onClick={() => addPhoneToCart(phone)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                            inCart
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                              : 'bg-[#0b1322] text-white hover:bg-slate-800 border border-[#d4af37]/30'
+                          }`}
+                        >
+                          {inCart ? (
+                            <>
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                              <span>នៅក្នុងកន្ត្រកហើយ</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-4 w-4 text-[#d4af37]" />
+                              <span>ដាក់ចូលកន្ត្រក</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : filteredAccessories.length === 0 ? (
               <p className="p-10 text-center text-sm text-slate-400">
                 {searchQuery
-                  ? 'រកមិនឃើញទូរស័ព្ទត្រូវនឹងការស្វែងរកទេ'
-                  : 'មិនទាន់មានទូរស័ព្ទនៅក្នុងស្តុកទេ (សូមចូលទៅទំព័រ "ទិញចូល")'}
+                  ? 'រកមិនឃើញគ្រឿងបន្លាស់ត្រូវនឹងការស្វែងរកទេ'
+                  : 'មិនទាន់មានគ្រឿងបន្លាស់នៅក្នុងស្តុកទេ'}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-4">
-                {filteredPhones.map((phone) => {
-                  const inCart = cart.some((c) => c.id === phone.id);
-                  const previewSrc = getPhonePreviewSrc(phone);
+                {filteredAccessories.map((acc) => {
+                  const inCartItem = cart.find((c) => c.key === `acc-${acc.id}`);
                   return (
                     <div
-                      key={phone.id}
+                      key={acc.id}
                       className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition min-w-0 ${
-                        inCart
+                        inCartItem
                           ? 'border-[#d4af37] bg-amber-50/30 shadow-sm'
                           : 'border-slate-200 bg-white hover:border-[#d4af37]/60 hover:shadow-md'
                       }`}
                     >
                       <div className="flex flex-col sm:flex-row gap-3 sm:gap-3.5 items-start sm:items-center min-w-0">
-                        <div className="h-16 w-full sm:h-24 sm:w-20 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
-                          {previewSrc ? (
+                        <div className="h-16 w-full sm:h-20 sm:w-20 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 overflow-hidden">
+                          {acc.image_url ? (
                             <img
-                              src={previewSrc}
-                              alt={phone.models?.name || 'Phone'}
+                              src={acc.image_url}
+                              alt={acc.name}
                               className="h-full w-full object-contain p-1"
                               onError={(e) => {
                                 e.currentTarget.style.display = 'none';
                               }}
                             />
                           ) : (
-                            <Smartphone className="h-8 w-8 text-slate-300" />
+                            <Headphones className="h-7 w-7 text-slate-300" />
                           )}
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-1 w-full">
                           <h3 className="font-bold text-[#0b1322] text-sm leading-snug truncate">
-                            {phone.models
-                              ? `${phone.models.brand} ${phone.models.name}`
-                              : 'ទូរស័ព្ទ'}
+                            {acc.name}
                           </h3>
                           <p className="text-xs text-slate-500 truncate">
-                            {phone.storage} • {phone.color || '-'}
-                            {phone.battery_health ? ` • ថ្ម ${phone.battery_health}%` : ''}
+                            {acc.category}
+                            {acc.color ? ` • ${acc.color}` : ''}
                           </p>
-                          <div className="inline-block max-w-full truncate rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-mono text-slate-500">
-                            IMEI: {phone.imei}
-                          </div>
-                          <p className="font-bold text-emerald-600 text-base pt-0.5">
-                            ${Number(phone.sell_price || 0).toLocaleString()}
+                          <span className="inline-block rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            សល់ {acc.quantity} ដុំ
+                          </span>
+                          <p className="font-bold text-[#b88b1e] text-base pt-0.5">
+                            ${Number(acc.sell_price || 0).toLocaleString()}
                           </p>
                         </div>
                       </div>
 
                       <button
                         type="button"
-                        disabled={inCart}
-                        onClick={() => addToCart(phone)}
-                        className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
-                          inCart
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
-                            : 'bg-[#0b1322] text-white hover:bg-slate-800 border border-[#d4af37]/30'
-                        }`}
+                        onClick={() => addAccessoryToCart(acc)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition bg-[#0b1322] text-white hover:bg-slate-800 border border-[#d4af37]/30"
                       >
-                        {inCart ? (
-                          <>
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                            <span>នៅក្នុងកន្ត្រកហើយ</span>
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="h-4 w-4 text-[#d4af37]" />
-                            <span>ដាក់ចូលកន្ត្រក</span>
-                          </>
-                        )}
+                        <Plus className="h-4 w-4 text-[#d4af37]" />
+                        <span>
+                          {inCartItem
+                            ? `ដាក់បន្ថែម (${inCartItem.qty} ក្នុងកន្ត្រក)`
+                            : 'ដាក់ចូលកន្ត្រក'}
+                        </span>
                       </button>
                     </div>
                   );
@@ -622,7 +858,9 @@ export default function PosPage() {
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2 min-w-0">
               <ShoppingCart className="h-5 w-5 text-[#b88b1e] shrink-0" />
-              <h2 className="font-bold text-[#0b1322] truncate">កន្ត្រកទំនិញ ({cart.length})</h2>
+              <h2 className="font-bold text-[#0b1322] truncate">
+                កន្ត្រកទំនិញ ({totalCartUnits})
+              </h2>
             </div>
             {cart.length > 0 && (
               <button
@@ -641,84 +879,105 @@ export default function PosPage() {
               មិនទាន់មានទំនិញក្នុងកន្ត្រកទេ
             </p>
           ) : (
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {cart.map((item) => {
-                const itemPreview = getPhonePreviewSrc(item);
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 border border-slate-100 min-w-0"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="h-10 w-9 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
-                        {itemPreview ? (
-                          <img
-                            src={itemPreview}
-                            alt={item.models?.name || 'Phone'}
-                            className="h-full w-full object-contain p-0.5"
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <Smartphone className="h-4 w-4 text-slate-300" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#0b1322] truncate">
-                          {item.models ? `${item.models.brand} ${item.models.name}` : 'Phone'}{' '}
-                          <span className="font-normal text-slate-500">({item.color})</span>
-                        </p>
-                        <p className="text-[10px] font-mono text-slate-400 truncate">{item.imei}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {editingCartId === item.id ? (
-                        <div className="flex items-center gap-1">
-                          <input
-                            type="number"
-                            value={editingPrice}
-                            onChange={(e) => setEditingPrice(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && saveEditedPrice(item.id)}
-                            className="w-16 rounded border border-[#d4af37] px-1.5 py-0.5 text-xs text-right"
-                            autoFocus
-                          />
-                          <button
-                            type="button"
-                            onClick={() => saveEditedPrice(item.id)}
-                            className="text-emerald-600 text-[10px] font-bold"
-                          >
-                            OK
-                          </button>
-                        </div>
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {cart.map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 border border-slate-100 min-w-0"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-10 w-9 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                      {item.image_url ? (
+                        <img
+                          src={item.image_url}
+                          alt={item.title}
+                          className="h-full w-full object-contain p-0.5"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      ) : item.item_type === 'accessory' ? (
+                        <Headphones className="h-4 w-4 text-slate-300" />
                       ) : (
-                        <>
-                          <span className="text-xs font-bold text-emerald-600">
-                            ${Number(item.sell_price).toLocaleString()}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingCartId(item.id);
-                              setEditingPrice(String(item.sell_price));
-                            }}
-                            className="text-slate-400 hover:text-[#b88b1e] transition"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                        </>
+                        <Smartphone className="h-4 w-4 text-slate-300" />
                       )}
-                      <button
-                        type="button"
-                        onClick={() => removeFromCart(item.id)}
-                        className="text-slate-400 hover:text-red-500 transition"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0b1322] truncate">
+                        {item.title}{' '}
+                        {item.item_type === 'accessory' && (
+                          <span className="text-[#b88b1e]">x{item.qty}</span>
+                        )}
+                      </p>
+                      <p className="text-[10px] text-slate-400 truncate">
+                        {item.imei ? `IMEI: ${item.imei}` : item.subtitle}
+                      </p>
                     </div>
                   </div>
-                );
-              })}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {item.item_type === 'accessory' && (
+                      <div className="inline-flex items-center gap-0.5 mr-0.5">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(item.key, -1)}
+                          className="h-5 w-5 rounded border border-slate-200 bg-white flex items-center justify-center text-slate-600"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(item.key, 1)}
+                          className="h-5 w-5 rounded bg-[#0b1322] text-[#fceabb] flex items-center justify-center"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
+                    {editingCartKey === item.key ? (
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          value={editingPrice}
+                          onChange={(e) => setEditingPrice(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && saveEditedPrice(item.key)}
+                          className="w-16 rounded border border-[#d4af37] px-1.5 py-0.5 text-xs text-right"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => saveEditedPrice(item.key)}
+                          className="text-emerald-600 text-[10px] font-bold"
+                        >
+                          OK
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-xs font-bold text-emerald-600">
+                          ${Number(item.sell_price * item.qty).toLocaleString()}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCartKey(item.key);
+                            setEditingPrice(String(item.sell_price));
+                          }}
+                          className="text-slate-400 hover:text-[#b88b1e] transition"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(item.key)}
+                      className="text-slate-400 hover:text-red-500 transition"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -1030,7 +1289,7 @@ export default function PosPage() {
         </div>
       </div>
 
-      {/* Popup បង្ហាញ QR Code ច្រើនធនាគារ */}
+      {/* Popup QR Code */}
       {showQrModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl space-y-4 text-center border border-slate-200">
@@ -1051,7 +1310,6 @@ export default function PosPage() {
               <p className="text-xs text-slate-500">≈ {totalKHR.toLocaleString()} ៛</p>
             </div>
 
-            {/* ប៊ូតុងជ្រើសរើសធនាគារ */}
             <div className="grid grid-cols-3 gap-1.5">
               {BANK_QR_LIST.map((bank) => {
                 const isActive = selectedBank.id === bank.id;
@@ -1072,7 +1330,6 @@ export default function PosPage() {
               })}
             </div>
 
-            {/* រូប QR តាមធនាគារដែលបានរើស */}
             <div className="mx-auto w-full max-w-64 rounded-2xl border-2 border-[#d4af37]/40 bg-slate-50 p-3 shadow-inner">
               <img
                 key={selectedBank.id}
@@ -1102,14 +1359,13 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* Popup បោះពុម្ពវិក្កយបត្រ (Print Invoice Modal) */}
+      {/* Popup Print Invoice */}
       {invoiceData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div
             id="printable-invoice"
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] overflow-y-auto"
           >
-            {/* Header វិក្កយបត្រ */}
             <div className="flex items-start justify-between border-b border-dashed border-slate-300 pb-4">
               <div className="flex items-center gap-3">
                 <img
@@ -1132,7 +1388,6 @@ export default function PosPage() {
               </button>
             </div>
 
-            {/* ព័ត៌មានវិក្កយបត្រ & អតិថិជន */}
             <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 border-b border-dashed border-slate-300 pb-3">
               <div>
                 <p>
@@ -1167,21 +1422,21 @@ export default function PosPage() {
               </div>
             </div>
 
-            {/* បញ្ជីទំនិញ */}
             <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
               {invoiceData.items.map((item) => (
-                <div key={item.id} className="flex items-start justify-between text-xs gap-2">
+                <div key={item.key} className="flex items-start justify-between text-xs gap-2">
                   <div>
                     <p className="font-bold text-[#0b1322]">
-                      {item.models ? `${item.models.brand} ${item.models.name}` : 'ទូរស័ព្ទ'}
+                      {item.title}{' '}
+                      {item.item_type === 'accessory' ? `x${item.qty}` : ''}
                     </p>
-                    <p className="text-[10px] text-slate-500">
-                      {item.storage} • {item.color || '-'}
-                    </p>
-                    <p className="text-[10px] font-mono text-slate-400">IMEI: {item.imei}</p>
+                    <p className="text-[10px] text-slate-500">{item.subtitle}</p>
+                    {item.imei && (
+                      <p className="text-[10px] font-mono text-slate-400">IMEI: {item.imei}</p>
+                    )}
                   </div>
                   <p className="font-bold text-[#0b1322] shrink-0">
-                    ${Number(item.sell_price).toLocaleString()}
+                    ${Number(item.sell_price * item.qty).toLocaleString()}
                   </p>
                 </div>
               ))}
@@ -1192,7 +1447,6 @@ export default function PosPage() {
               )}
             </div>
 
-            {/* សរុបទឹកប្រាក់ */}
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-slate-600">
                 <span>សរុបបឋម:</span>
@@ -1237,7 +1491,6 @@ export default function PosPage() {
               សូមអរគុណដែលបានគាំទ្រ ហាង ហ៊ា ម៉ៅ (HM Phone Shop) 🙏
             </p>
 
-            {/* ប៊ូតុងបោះពុម្ព & បិទ */}
             <div className="no-print flex gap-2 pt-2">
               <button
                 type="button"
@@ -1259,7 +1512,7 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* Popup កាមេរ៉ាស្កេន Barcode / IMEI */}
+      {/* Popup ស្កេន IMEI */}
       {showScanner && (
         <ImeiScannerModal
           onScan={handleCameraScan}
