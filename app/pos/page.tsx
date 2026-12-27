@@ -21,6 +21,7 @@ import {
   ScanBarcode,
   Printer,
   Pencil,
+  Send,
 } from 'lucide-react';
 import ImeiScannerModal from '@/components/ImeiScannerModal';
 
@@ -113,7 +114,29 @@ export default function PosPage() {
   const [invoiceData, setInvoiceData] = useState<InvoiceData | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
+  const [sendingReport, setSendingReport] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  async function handleSendDailyReport() {
+    setSendingReport(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/telegram/daily-report');
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error || 'មិនអាចផ្ញើរបាយការណ៍បានទេ');
+      }
+      setMessage({
+        type: 'success',
+        text: `ផ្ញើ Daily Report (${json.date}) ចូល Telegram រួចរាល់! សរុប $${Number(json.summary?.totalRevenue || 0).toLocaleString()}`,
+      });
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការផ្ញើ Daily Report';
+      setMessage({ type: 'error', text: errMsg });
+    } finally {
+      setSendingReport(false);
+    }
+  }
 
   async function loadInStockPhones() {
     setLoading(true);
@@ -397,11 +420,22 @@ export default function PosPage() {
       `}</style>
 
       {/* Header */}
-      <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">លក់ចេញ (POS)</h1>
-        <p className="text-xs sm:text-sm text-slate-500">
-          ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទពីបញ្ជីស្តុកខាងក្រោមដើម្បីដាក់ចូលកន្ត្រក
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">លក់ចេញ (POS)</h1>
+          <p className="text-xs sm:text-sm text-slate-500">
+            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទពីបញ្ជីស្តុកខាងក្រោមដើម្បីដាក់ចូលកន្ត្រក
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={sendingReport}
+          onClick={handleSendDailyReport}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 disabled:opacity-60 transition shadow-sm shrink-0"
+        >
+          <Send className="h-3.5 w-3.5 text-[#d4af37]" />
+          <span>{sendingReport ? 'កំពុងផ្ញើ...' : 'ផ្ញើ Daily Report'}</span>
+        </button>
       </div>
 
       {/* Alert Message */}
