@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { requireStaffAuth } from '@/lib/auth-server';
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -32,6 +33,14 @@ export async function GET() {
 // រក្សាទុកទូរស័ព្ទចូលស្តុក (POST /api/stock-in)
 export async function POST(req: Request) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { error: auth.error },
+        { status: auth.status }
+      );
+    }
+
     const body = await req.json();
     const {
       selectedModelId,

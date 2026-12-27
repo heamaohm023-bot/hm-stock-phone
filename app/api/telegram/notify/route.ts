@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
+import { requireStaffAuth } from "@/lib/auth-server";
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.ok) {
+      return NextResponse.json(
+        { ok: false, error: auth.error },
+        { status: auth.status }
+      );
+    }
+
     const body = await req.json();
     const {
       event = "sale",
