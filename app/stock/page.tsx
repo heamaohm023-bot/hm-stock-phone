@@ -220,18 +220,9 @@ export default function StockPage() {
     setDeletingId(id);
     setFeedback(null);
 
-    try {
-      const authHeaders = await getStaffAuthHeaders();
-      const response = await fetch(`/api/stock?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: authHeaders,
-      });
+    const { error } = await supabase.from('phone_units').delete().eq('id', id);
 
-      const json = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(json?.error || `HTTP ${response.status}`);
-      }
-
+    if (!error) {
       setPhones((prev) => {
         const next = prev.filter((p) => p.id !== id);
         try {
@@ -245,12 +236,10 @@ export default function StockPage() {
         return next;
       });
       setFeedback({ type: 'success', text: `បានលុប IMEI ${imei} រួចរាល់` });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'មិនអាចលុបទិន្នន័យបានទេ';
-      setFeedback({ type: 'error', text: msg });
-    } finally {
-      setDeletingId(null);
+    } else {
+      setFeedback({ type: 'error', text: error.message });
     }
+    setDeletingId(null);
   }
 
   const inStockCount = useMemo(
