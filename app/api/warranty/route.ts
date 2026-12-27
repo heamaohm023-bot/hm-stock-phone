@@ -1,33 +1,34 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
+function getServerSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+  if (!url || !key) {
+    throw new Error('Missing Supabase environment variables');
+  }
+
+  return createClient(url, key);
+}
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get('q') || '').trim();
 
-    if (!q) {
+    if (!q || q.length < 3) {
       return NextResponse.json({ success: true, data: [] });
     }
+
+    const supabase = getServerSupabase();
 
     // 1. ស្វែងរកតាម phone_units.imei
     const { data: unitMatches } = await supabase
       .from('phone_units')
-      .select(`
-        id,
-        imei,
-        storage,
-        color,
-        sell_price,
-        status,
-        models ( brand, name )
-      `)
+      .select('id')
       .ilike('imei', `%${q}%`)
       .limit(10);
 
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: true, data: [] });
     }
 
-    // 3. ទាញព័ត៌មានលម្អិតនៃ sales + sale_items + phone_units + models
+    // 3. ទាញព័ត៌មានលម្អិតនៃ sales + sale_items + phone_units + models (គ្មាន field ផ្ទៃក្នុង)
     const { data: salesData, error } = await supabase
       .from('sales')
       .select(`
@@ -84,7 +85,8 @@ export async function GET(req: Request) {
         )
       `)
       .in('id', Array.from(matchedSaleIds))
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(10);
 
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
