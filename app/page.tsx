@@ -14,6 +14,7 @@ import {
   Headphones,
   ShieldCheck,
   RefreshCw,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface RecentSale {
@@ -25,10 +26,19 @@ interface RecentSale {
   created_at: string;
 }
 
+interface AccessorySummaryRow {
+  quantity: number | null;
+  sell_price: number | null;
+  min_stock?: number | null;
+}
+
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [inStockCount, setInStockCount] = useState(0);
   const [stockValue, setStockValue] = useState(0);
+  const [accTotalQty, setAccTotalQty] = useState(0);
+  const [accStockValue, setAccStockValue] = useState(0);
+  const [accLowStockCount, setAccLowStockCount] = useState(0);
   const [todaySalesCount, setTodaySalesCount] = useState(0);
   const [todayRevenue, setTodayRevenue] = useState(0);
   const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
@@ -36,41 +46,65 @@ export default function DashboardPage() {
   async function loadDashboard() {
     setLoading(true);
     try {
-      // 1. ទាញទិន្នន័យស្តុកដែលនៅសល់ (in_stock)
-      const { data: stockData } = await supabase
-        .from('phone_units')
-        .select('sell_price')
-        .eq('status', 'in_stock');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-      if (stockData) {
-        setInStockCount(stockData.length);
-        const totalVal = stockData.reduce((sum, item) => sum + Number(item.sell_price || 0), 0);
+      const [stockRes, accRes, todaySalesRes, latestRes] = await Promise.all([
+        supabase.from('phone_units').select('sell_price').eq('status', 'in_stock'),
+        supabase.from('accessories').select('quantity, sell_price, min_stock'),
+        supabase
+          .from('sales')
+          .select('total_amount')
+          .gte('created_at', today.toISOString()),
+        supabase
+          .from('sales')
+          .select('id, invoice_no, customer_name, total_amount, payment_method, created_at')
+          .order('created_at', { ascending: false })
+          .limit(5),
+      ]);
+
+      if (stockRes.data) {
+        setInStockCount(stockRes.data.length);
+        const totalVal = stockRes.data.reduce(
+          (sum, item) => sum + Number(item.sell_price || 0),
+          0
+        );
         setStockValue(totalVal);
       }
 
-      // 2. ទាញទិន្នន័យការលក់ថ្ងៃនេះ
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const { data: todaySales } = await supabase
-        .from('sales')
-        .select('total_amount')
-        .gte('created_at', today.toISOString());
+      let accData = accRes.data as AccessorySummaryRow[] | null;
+      if (accRes.error && accRes.error.message.includes('min_stock')) {
+        const fallbackAcc = await supabase
+          .from('accessories')
+          .select('quantity, sell_price');
+        accData = (fallbackAcc.data as AccessorySummaryRow[] | null) ?? null;
+      }
 
-      if (todaySales) {
-        setTodaySalesCount(todaySales.length);
-        const rev = todaySales.reduce((sum, item) => sum + Number(item.total_amount || 0), 0);
+      if (accData) {
+        const totalQty = accData.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        const totalVal = accData.reduce(
+          (sum, item) => sum + Number(item.quantity || 0) * Number(item.sell_price || 0),
+          0
+        );
+        const lowCount = accData.filter(
+          (item) => Number(item.quantity || 0) <= Number(item.min_stock ?? 3)
+        ).length;
+        setAccTotalQty(totalQty);
+        setAccStockValue(totalVal);
+        setAccLowStockCount(lowCount);
+      }
+
+      if (todaySalesRes.data) {
+        setTodaySalesCount(todaySalesRes.data.length);
+        const rev = todaySalesRes.data.reduce(
+          (sum, item) => sum + Number(item.total_amount || 0),
+          0
+        );
         setTodayRevenue(rev);
       }
 
-      // 3. ទាញការលក់ថ្មីៗ 5 ចុងក្រោយ
-      const { data: latest } = await supabase
-        .from('sales')
-        .select('id, invoice_no, customer_name, total_amount, payment_method, created_at')
-        .order('created_at', { ascending: false })
-        .limit(5);
-
-      if (latest) {
-        setRecentSales(latest as RecentSale[]);
+      if (latestRes.data) {
+        setRecentSales(latestRes.data as RecentSale[]);
       }
     } catch {
       // ទុកស្ងៀមបើតារាងមិនទាន់មានទិន្នន័យ
@@ -92,9 +126,11 @@ export default function DashboardPage() {
       case 'installment':
         return 'បង់រំលស់';
       default:
-        return 'ផ្សេងៗ';
+        return method || 'ផ្សេងៗ';
     }
   };
+
+  const combinedStockValue = stockValue + accStockValue;
 
   return (
     <div className="space-y-6">
@@ -103,7 +139,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-[#0b1322]">ទំព័រដើម (Dashboard)</h1>
           <p className="text-sm text-slate-500">
-            សង្ខេបទិន្នន័យស្តុក និងការលក់ប្រចាំថ្ងៃរបស់ ហាង ហ៊ា ម៉ៅ
+            សង្ខេបទិន្នន័យស្តុកទូរស័ព្ទ គ្រឿងបន្លាស់ និងការលក់ប្រចាំថ្ងៃរបស់ ហាង ហ៊ា ម៉ៅ
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -125,17 +161,40 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* កាតសង្ខេប ៤ */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* កាតសង្ខេប ៥ */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0b1322] text-[#d4af37] shrink-0">
             <Smartphone className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium text-slate-500">ទូរស័ព្ទក្នុងស្តុក</p>
             <p className="text-2xl font-bold text-[#0b1322]">
-              {loading ? '...' : inStockCount} <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
+              {loading ? '...' : inStockCount}{' '}
+              <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
             </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-sm flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 border border-[#d4af37]/30 text-[#9a6f1d] shrink-0">
+            <Headphones className="h-6 w-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">គ្រឿងបន្លាស់</p>
+            <p className="text-2xl font-bold text-[#0b1322]">
+              {loading ? '...' : accTotalQty}{' '}
+              <span className="text-sm font-normal text-slate-400">ដុំ</span>
+            </p>
+            {!loading && accLowStockCount > 0 && (
+              <Link
+                href="/accessories"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:underline mt-0.5"
+              >
+                <AlertTriangle className="h-3 w-3" />
+                <span>ជិតអស់ {accLowStockCount} មុខ</span>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -143,10 +202,10 @@ export default function DashboardPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d4af37]/15 text-[#9a6f1d] shrink-0">
             <Package className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium text-slate-500">តម្លៃស្តុកសរុប</p>
             <p className="text-2xl font-bold text-[#b88b1e]">
-              {loading ? '...' : `$${stockValue.toLocaleString()}`}
+              {loading ? '...' : `$${combinedStockValue.toLocaleString()}`}
             </p>
           </div>
         </div>
@@ -155,10 +214,11 @@ export default function DashboardPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 shrink-0">
             <TrendingUp className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium text-slate-500">លក់បានថ្ងៃនេះ</p>
             <p className="text-2xl font-bold text-[#0b1322]">
-              {loading ? '...' : todaySalesCount} <span className="text-sm font-normal text-slate-400">វិក្កយបត្រ</span>
+              {loading ? '...' : todaySalesCount}{' '}
+              <span className="text-sm font-normal text-slate-400">វិក្កយបត្រ</span>
             </p>
           </div>
         </div>
@@ -167,7 +227,7 @@ export default function DashboardPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d4af37]/20 text-[#fceabb] shrink-0">
             <DollarSign className="h-6 w-6" />
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium text-slate-300">ចំណូលថ្ងៃនេះ</p>
             <p className="text-2xl font-bold text-[#fceabb]">
               {loading ? '...' : `$${todayRevenue.toLocaleString()}`}
