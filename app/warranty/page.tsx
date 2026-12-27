@@ -110,6 +110,23 @@ export default function WarrantyPage() {
     runSearch(code);
   }
 
+  // គណនា Subtotal និង Discount សម្រាប់វិក្កយបត្រដែលកំពុងបើក
+  const modalSubtotal = selectedInvoice
+    ? selectedInvoice.sale_items.reduce(
+        (sum, item) => sum + Number(item.sell_price ?? item.phone_units?.sell_price ?? 0),
+        0
+      )
+    : 0;
+  const modalTotal = Number(selectedInvoice?.total_amount || 0);
+  const modalDiscount = selectedInvoice
+    ? Number(selectedInvoice.discount || 0) > 0
+      ? Number(selectedInvoice.discount)
+      : Math.max(0, modalSubtotal - modalTotal)
+    : 0;
+  const modalWarranty = selectedInvoice
+    ? getWarrantyInfo(selectedInvoice.created_at, warrantyMonths)
+    : null;
+
   return (
     <div className="space-y-5 min-w-0">
       <style jsx global>{`
@@ -331,12 +348,13 @@ export default function WarrantyPage() {
       )}
 
       {/* Print Receipt Modal */}
-      {selectedInvoice && (
+      {selectedInvoice && modalWarranty && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
           <div
             id="printable-warranty-receipt"
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] overflow-y-auto"
           >
+            {/* Shop Header */}
             <div className="flex items-start justify-between border-b border-dashed border-slate-300 pb-4">
               <div className="flex items-center gap-3">
                 <img
@@ -347,7 +365,9 @@ export default function WarrantyPage() {
                 <div>
                   <h3 className="font-bold text-[#0b1322] text-base">ហាង ហ៊ា ម៉ៅ</h3>
                   <p className="text-[11px] font-medium text-[#b88b1e]">HM Phone Shop</p>
-                  <p className="text-[10px] text-slate-500">វិក្កយបត្រច្បាប់ចម្លង (Reprint)</p>
+                  <p className="text-[10px] text-slate-500">
+                    វិក្កយបត្រច្បាប់ចម្លង (Reprint)
+                  </p>
                 </div>
               </div>
               <button
@@ -359,6 +379,7 @@ export default function WarrantyPage() {
               </button>
             </div>
 
+            {/* Invoice & Customer Info */}
             <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 border-b border-dashed border-slate-300 pb-3">
               <div>
                 <p>
@@ -369,7 +390,7 @@ export default function WarrantyPage() {
                 </p>
                 <p>
                   <span className="text-slate-400">ថ្ងៃទិញ:</span>{' '}
-                  {getWarrantyInfo(selectedInvoice.created_at, warrantyMonths).saleDateStr}
+                  {modalWarranty.saleDateStr}
                 </p>
               </div>
               <div className="text-right">
@@ -383,6 +404,7 @@ export default function WarrantyPage() {
               </div>
             </div>
 
+            {/* Items List */}
             <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
               {selectedInvoice.sale_items.map((item) => {
                 const u = item.phone_units;
@@ -407,11 +429,45 @@ export default function WarrantyPage() {
               })}
             </div>
 
-            <div className="flex justify-between items-center text-base font-bold text-[#0b1322]">
-              <span>សរុប:</span>
-              <span className="text-[#b88b1e]">
-                ${Number(selectedInvoice.total_amount || 0).toLocaleString()}
-              </span>
+            {/* Subtotal, Discount, Payment Method, Total */}
+            <div className="space-y-1.5 text-xs border-b border-dashed border-slate-300 pb-3">
+              {modalDiscount > 0 && (
+                <>
+                  <div className="flex justify-between text-slate-600">
+                    <span>តម្លៃដើម (Subtotal):</span>
+                    <span>${modalSubtotal.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-600 font-medium">
+                    <span>បញ្ចុះតម្លៃ (Discount):</span>
+                    <span>-${modalDiscount.toLocaleString()}</span>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-between text-slate-600">
+                <span>វិធីទូទាត់ (Payment):</span>
+                <strong className="text-[#0b1322]">
+                  {selectedInvoice.payment_method || 'Cash'}
+                </strong>
+              </div>
+              <div className="flex justify-between items-center text-base font-bold text-[#0b1322] pt-1.5">
+                <span>សរុប (Total):</span>
+                <span className="text-[#b88b1e]">
+                  ${modalTotal.toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            {/* Warranty & Terms Footer */}
+            <div className="space-y-1.5 text-center text-[10px] text-slate-500">
+              <p className="font-semibold text-[#0b1322]">
+                ធានារហូតដល់ថ្ងៃទី: {modalWarranty.expiryDateStr} ({warrantyMonths} ខែ)
+              </p>
+              <p>
+                លក្ខខណ្ឌធានា: មិនធានាលើការធ្លាក់បែក ចូលទឹក ឬដាច់អេក្រង់ឡើយ។
+              </p>
+              <p className="pt-1 font-medium text-[#b88b1e]">
+                សូមអរគុណដែលបានគាំទ្រហាង ហ៊ា ម៉ៅ!
+              </p>
             </div>
 
             <div className="no-print flex gap-2 pt-2">
