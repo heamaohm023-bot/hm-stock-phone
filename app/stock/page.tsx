@@ -76,15 +76,12 @@ export default function StockPage() {
 
     const res = await fetchWithRetry<PhoneUnit[]>(
       async () => {
-        const { data, error } = await supabase
-          .from('phone_units')
-          .select(
-            'id, imei, storage, color, condition, battery_health, cost_price, sell_price, status, image_url, notes, created_at, models(brand, name, image_url)'
-          )
-          .order('created_at', { ascending: false });
-
-        if (error) throw new Error(error.message);
-        return (data ?? []) as unknown as PhoneUnit[];
+        const response = await fetch('/api/stock', { cache: 'no-store' });
+        const json = await response.json();
+        if (!response.ok) {
+          throw new Error(json?.error || `HTTP ${response.status}`);
+        }
+        return (json.data ?? []) as PhoneUnit[];
       },
       { retries: 2, baseDelayMs: 700, cacheKey: STOCK_CACHE_KEY }
     );
@@ -95,7 +92,7 @@ export default function StockPage() {
       if (res.fromCache) {
         setFeedback({
           type: 'warning',
-          text: 'កំពុងបង្ហាញទិន្នន័យចុងក្រោយពីម៉ាស៊ីន (បណ្ដាញមានបញ្ហា / Failed to fetch)',
+          text: 'កំពុងបង្ហាញទិន្នន័យចុងក្រោយពីម៉ាស៊ីន (បណ្ដាញមានបញ្ហា)',
           canRetry: true,
         });
       }
