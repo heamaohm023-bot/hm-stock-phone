@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { fetchWithRetry } from '@/lib/fetchWithRetry';
 import {
   Search,
   Smartphone,
@@ -16,6 +17,7 @@ import {
   X,
   Upload,
   Image as ImageIcon,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface PhoneUnit {
@@ -36,6 +38,8 @@ interface PhoneUnit {
 
 type StatusFilter = 'all' | 'in_stock' | 'sold';
 
+const STOCK_CACHE_KEY = 'hm_stock_phone_units_v1';
+
 function getPhonePreviewSrc(phone: PhoneUnit): string {
   return (phone.image_url || phone.models?.image_url || '').trim();
 }
@@ -46,9 +50,12 @@ export default function StockPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
+  const [usingCache, setUsingCache] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error' | 'warning';
+    text: string;
+    canRetry?: boolean;
+  } | null>(null);
 
   // Edit Modal state
   const [editingPhone, setEditingPhone] = useState<PhoneUnit | null>(null);
@@ -63,26 +70,50 @@ export default function StockPage() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  async function loadStock() {
+  const loadStock = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('phone_units')
-      .select(
-        'id, imei, storage, color, condition, battery_health, cost_price, sell_price, status, image_url, notes, created_at, models(brand, name, image_url)'
-      )
-      .order('created_at', { ascending: false });
+    setFeedback(null);
 
-    if (error) {
-      setFeedback({ type: 'error', text: error.message });
-    } else if (data) {
-      setPhones(data as unknown as PhoneUnit[]);
+    const res = await fetchWithRetry<PhoneUnit[]>(
+      async () => {
+        const { data, error } = await supabase
+          .from('phone_units')
+          .select(
+            'id, imei, storage, color, condition, battery_health, cost_price, sell_price, status, image_url, notes, created_at, models(brand, name, image_url)'
+          )
+          .order('created_at', { ascending: false });
+
+        if (error) throw new Error(error.message);
+        return (data ?? []) as unknown as PhoneUnit[];
+      },
+      { retries: 2, baseDelayMs: 700, cacheKey: STOCK_CACHE_KEY }
+    );
+
+    if (res.data) {
+      setPhones(res.data);
+      setUsingCache(res.fromCache);
+      if (res.fromCache) {
+        setFeedback({
+          type: 'warning',
+          text: 'កំពុងបង្ហាញទិន្នន័យចុងក្រោយពីម៉ាស៊ីន (បណ្ដាញមានបញ្ហា / Failed to fetch)',
+          canRetry: true,
+        });
+      }
+    } else {
+      setUsingCache(false);
+      setFeedback({
+        type: 'error',
+        text: res.error || 'Failed to fetch',
+        canRetry: true,
+      });
     }
+
     setLoading(false);
-  }
+  }, []);
 
   useEffect(() => {
     loadStock();
-  }, []);
+  }, [loadStock]);
 
   function openEditModal(phone: PhoneUnit) {
     setEditingPhone(phone);
@@ -170,7 +201,18 @@ export default function StockPage() {
     setDeletingId(id);
     const { error } = await supabase.from('phone_units').delete().eq('id', id);
     if (!error) {
-      setPhones((prev) => prev.filter((p) => p.id !== id));
+      setPhones((prev) => {
+        const next = prev.filter((p) => p.id !== id);
+        try {
+          window.localStorage.setItem(
+            STOCK_CACHE_KEY,
+            JSON.stringify({ savedAt: Date.now(), data: next })
+          );
+        } catch {
+          // Ignore storage errors
+        }
+        return next;
+      });
       setFeedback({ type: 'success', text: `បានលុប IMEI ${imei} រួចរាល់` });
     } else {
       setFeedback({ type: 'error', text: error.message });
@@ -235,14 +277,33 @@ export default function StockPage() {
       {/* Feedback */}
       {feedback && (
         <div
-          className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : feedback.type === 'warning'
+              ? 'border-amber-300 bg-amber-50 text-amber-900'
               : 'border-red-200 bg-red-50 text-red-700'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{feedback.text}</span>
+          <div className="flex items-center gap-2">
+            {feedback.type === 'warning' ? (
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+
+          {feedback.canRetry && (
+            <button
+              type="button"
+              onClick={loadStock}
+              disabled={loading}
+              className="shrink-0 rounded-lg bg-[#0b1322] px-3 py-1.5 text-xs font-semibold text-[#fceabb] hover:bg-slate-800 disabled:opacity-50 transition"
+            >
+              សាកម្ដងទៀត
+            </button>
+          )}
         </div>
       )}
 
@@ -255,7 +316,7 @@ export default function StockPage() {
           <div>
             <p className="text-xs font-medium text-slate-500">ទូរស័ព្ទសរុប</p>
             <p className="text-2xl font-bold text-[#0b1322]">
-              {loading ? '...' : phones.length}{' '}
+              {loading && phones.length === 0 ? '...' : phones.length}{' '}
               <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
             </p>
           </div>
@@ -268,7 +329,7 @@ export default function StockPage() {
           <div>
             <p className="text-xs font-medium text-slate-500">នៅក្នុងស្តុក (In Stock)</p>
             <p className="text-2xl font-bold text-emerald-600">
-              {loading ? '...' : inStockCount}{' '}
+              {loading && phones.length === 0 ? '...' : inStockCount}{' '}
               <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
             </p>
           </div>
@@ -281,7 +342,7 @@ export default function StockPage() {
           <div>
             <p className="text-xs font-medium text-slate-500">លក់រួច (Sold)</p>
             <p className="text-2xl font-bold text-[#b88b1e]">
-              {loading ? '...' : soldCount}{' '}
+              {loading && phones.length === 0 ? '...' : soldCount}{' '}
               <span className="text-sm font-normal text-slate-400">គ្រឿង</span>
             </p>
           </div>
@@ -325,14 +386,21 @@ export default function StockPage() {
 
       {/* តារាងស្តុក */}
       <div className="rounded-2xl bg-white border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-          <Smartphone className="h-4 w-4 text-[#0b1322]" />
-          <h2 className="font-bold text-[#0b1322] text-sm">
-            បញ្ជីទូរស័ព្ទ ({filteredPhones.length} គ្រឿង)
-          </h2>
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
+          <div className="flex items-center gap-2">
+            <Smartphone className="h-4 w-4 text-[#0b1322]" />
+            <h2 className="font-bold text-[#0b1322] text-sm">
+              បញ្ជីទូរស័ព្ទ ({filteredPhones.length} គ្រឿង)
+            </h2>
+          </div>
+          {usingCache && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+              Cache
+            </span>
+          )}
         </div>
 
-        {loading ? (
+        {loading && phones.length === 0 ? (
           <p className="p-10 text-center text-sm text-slate-400">កំពុងទាញទិន្នន័យស្តុក...</p>
         ) : filteredPhones.length === 0 ? (
           <p className="p-10 text-center text-sm text-slate-400">រកមិនឃើញទិន្នន័យទេ</p>
