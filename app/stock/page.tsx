@@ -92,11 +92,14 @@ export default function StockPage() {
           headers: authHeaders,
           cache: 'no-store',
         });
-        const json = await response.json();
+
+        const json = await response.json().catch(() => null);
         if (!response.ok) {
           throw new Error(json?.error || `HTTP ${response.status}`);
         }
-        return (json.data ?? []) as PhoneUnit[];
+
+        const list = json?.data ?? json?.units ?? [];
+        return Array.isArray(list) ? (list as PhoneUnit[]) : [];
       },
       { retries: 2, baseDelayMs: 700, cacheKey: STOCK_CACHE_KEY }
     );
@@ -115,7 +118,7 @@ export default function StockPage() {
       setUsingCache(false);
       setFeedback({
         type: 'error',
-        text: res.error || 'Failed to fetch',
+        text: res.error || 'មិនអាចទាញទិន្នន័យស្តុកបានទេ',
         canRetry: true,
       });
     }
@@ -215,8 +218,20 @@ export default function StockPage() {
     if (!confirmed) return;
 
     setDeletingId(id);
-    const { error } = await supabase.from('phone_units').delete().eq('id', id);
-    if (!error) {
+    setFeedback(null);
+
+    try {
+      const authHeaders = await getStaffAuthHeaders();
+      const response = await fetch(`/api/stock?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: authHeaders,
+      });
+
+      const json = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(json?.error || `HTTP ${response.status}`);
+      }
+
       setPhones((prev) => {
         const next = prev.filter((p) => p.id !== id);
         try {
@@ -230,10 +245,12 @@ export default function StockPage() {
         return next;
       });
       setFeedback({ type: 'success', text: `បានលុប IMEI ${imei} រួចរាល់` });
-    } else {
-      setFeedback({ type: 'error', text: error.message });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'មិនអាចលុបទិន្នន័យបានទេ';
+      setFeedback({ type: 'error', text: msg });
+    } finally {
+      setDeletingId(null);
     }
-    setDeletingId(null);
   }
 
   const inStockCount = useMemo(
