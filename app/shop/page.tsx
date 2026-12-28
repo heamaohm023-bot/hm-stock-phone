@@ -62,6 +62,22 @@ function formatPhoneTitle(models: PhoneUnit['models']) {
   return `${brand} ${name}`;
 }
 
+// បំប្លែងឈ្មោះពណ៌ទៅជាកូដពណ៌ (Color Swatch)
+function getColorHex(color?: string) {
+  const c = (color || '').toLowerCase();
+  if (c.includes('black') || c.includes('ខ្មៅ')) return '#1c1c1e';
+  if (c.includes('dark gray') || c.includes('gray') || c.includes('grey') || c.includes('ប្រផេះ')) return '#4a4a4c';
+  if (c.includes('silver') || c.includes('white') || c.includes('ប្រាក់') || c.includes('ស')) return '#e5e5ea';
+  if (c.includes('gold') || c.includes('desert') || c.includes('មាស')) return '#d4af37';
+  if (c.includes('blue') || c.includes('ខៀវ')) return '#2b4c7e';
+  if (c.includes('natural') || c.includes('titanium')) return '#a89f91';
+  if (c.includes('pink') || c.includes('ផ្កាឈូក')) return '#f4c2c2';
+  if (c.includes('green') || c.includes('បៃតង')) return '#4f6d5a';
+  if (c.includes('purple') || c.includes('ស្វាយ')) return '#6e5a7c';
+  if (c.includes('red') || c.includes('ក្រហម')) return '#b91c1c';
+  return '#cbd5e1';
+}
+
 // បែងចែកថាតើទំនិញណាជា "គ្រឿងបរិក្ខារផ្ទះ" តាម category
 function isHomeApplianceCategory(category?: string) {
   const c = (category || '').toLowerCase();
@@ -377,11 +393,17 @@ export default function ShopPage() {
                     className="group rounded-3xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4 hover:shadow-lg hover:border-[#d4af37]/60 transition-all duration-300"
                   >
                     <div className="space-y-4">
-                      <div className="relative h-60 w-full rounded-2xl bg-[#fafafa] flex items-center justify-center overflow-hidden p-4">
-                        <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      {/* ផ្ទៃរូបភាព bg-white គ្មានគែម */}
+                      <div className="relative h-60 w-full rounded-2xl bg-white flex items-center justify-center overflow-hidden p-4">
+                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           មានក្នុងស្តុក
                         </span>
+                        {phone.condition && (
+                          <span className="absolute right-2 top-2 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#9a7216]">
+                            {phone.condition}
+                          </span>
+                        )}
                         {img ? (
                           <img
                             src={img}
@@ -402,7 +424,11 @@ export default function ShopPage() {
                             </span>
                           )}
                           {phone.color && (
-                            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                              <span
+                                className="h-3 w-3 rounded-full border border-slate-300 shadow-2xs shrink-0"
+                                style={{ backgroundColor: getColorHex(phone.color) }}
+                              />
                               {phone.color}
                             </span>
                           )}
@@ -419,6 +445,10 @@ export default function ShopPage() {
                           </p>
                           <span className="text-xs text-slate-500">មានធានាពីហាង</span>
                         </div>
+                        <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#9a7216]">
+                          <Gift className="h-3.5 w-3.5 shrink-0" />
+                          <span>ថែមស្រោម + ហ្វីល + បង់រំលស់បាន</span>
+                        </p>
                       </div>
                     </div>
 
@@ -452,8 +482,8 @@ export default function ShopPage() {
                     className="group rounded-3xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4 hover:shadow-lg hover:border-[#d4af37]/60 transition-all duration-300"
                   >
                     <div className="space-y-4">
-                      <div className="relative h-56 w-full rounded-2xl bg-[#fafafa] flex items-center justify-center overflow-hidden p-4">
-                        <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#9a7216]">
+                      <div className="relative h-56 w-full rounded-2xl bg-white flex items-center justify-center overflow-hidden p-4">
+                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-semibold text-[#9a7216]">
                           <Home className="h-3 w-3" />
                           គ្រឿងបរិក្ខារផ្ទះ
                         </span>
@@ -514,7 +544,7 @@ export default function ShopPage() {
                   className="group rounded-2xl border border-slate-200 bg-white p-3.5 flex flex-col justify-between gap-3 hover:shadow-md transition"
                 >
                   <div className="space-y-3">
-                    <div className="h-44 w-full rounded-xl bg-[#fafafa] flex items-center justify-center overflow-hidden p-3">
+                    <div className="h-44 w-full rounded-xl bg-white flex items-center justify-center overflow-hidden p-3">
                       {acc.image_url ? (
                         <img
                           src={acc.image_url}
