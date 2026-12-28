@@ -21,6 +21,7 @@ import {
   Star,
   Gift,
   MessageCircle,
+  ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
   BadgeCheck,
@@ -85,7 +86,7 @@ function formatPhoneTitle(models: PhoneUnit['models']) {
   if (!models) return 'ទូរស័ព្ទ';
   const brand = (models.brand || '').trim();
   const name = (models.name || '').trim();
-  if (!brand) return name || 'ទូរស័ពទ';
+  if (!brand) return name || 'ទូរស័ព្ទ';
   if (name.toLowerCase().startsWith(brand.toLowerCase())) return name;
   return `${brand} ${name}`;
 }
@@ -340,6 +341,7 @@ export default function ShopPage() {
   const [accessories, setAccessories] = useState<AccessoryUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'phones' | 'appliances' | 'accessories'>('phones');
+  const [featuredIndex, setFeaturedIndex] = useState(0);
 
   // Phone Filters
   const [selectedBrand, setSelectedBrand] = useState<string>('ទាំងអស់');
@@ -477,18 +479,22 @@ export default function ShopPage() {
     setSearchQuery('');
   }
 
-  function jumpToCatalogTab(tab: 'phones' | 'appliances' | 'accessories') {
-    setActiveTab(tab);
-    const el = document.getElementById('catalog');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-  }
-
-  const featuredPhone = phones[0];
+  const featuredSlides = phones.slice(0, 5);
+  const safeFeaturedIndex =
+    featuredSlides.length > 0 ? featuredIndex % featuredSlides.length : 0;
+  const featuredPhone = featuredSlides[safeFeaturedIndex];
   const featuredImg = featuredPhone?.image_url || featuredPhone?.models?.image_url || '';
   const featuredTitle = formatPhoneTitle(featuredPhone?.models ?? null);
-  const featuredOrderMsg = featuredPhone
-    ? `សួស្តីហាង ហ៊ា ម៉ៅ! ខ្ញុំចាប់អារម្មណ៍ ${featuredTitle} (${featuredPhone.storage}, ${featuredPhone.color}) តម្លៃ $${Number(featuredPhone.sell_price || 0).toLocaleString()}`
-    : '';
+
+  function prevFeatured() {
+    if (featuredSlides.length <= 1) return;
+    setFeaturedIndex((i) => (i - 1 + featuredSlides.length) % featuredSlides.length);
+  }
+
+  function nextFeatured() {
+    if (featuredSlides.length <= 1) return;
+    setFeaturedIndex((i) => (i + 1) % featuredSlides.length);
+  }
 
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-slate-900">
@@ -548,15 +554,15 @@ export default function ShopPage() {
             </div>
 
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-snug text-slate-900">
-              ទិញ-លក់ ប្តូរស៊េរី <br />
-              <span className="text-[#b5891f]">ទូរស័ព្ទ & គ្រឿងបន្លាស់</span>
+              មជ្ឈមណ្ឌលទូរស័ព្ទដៃ <br />
+              <span className="text-[#b5891f]">& គ្រឿងបរិក្ខារផ្ទះទំនើប</span>
             </h2>
 
             <p className="max-w-lg text-sm sm:text-base leading-relaxed text-slate-600">
-              ទូរស័ព្ទមួយទឹក និងថ្មី ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
+              លក់ទូរស័ព្ទគ្រប់ប្រភេទ គ្រឿងបរិក្ខារផ្ទះទំនើប និងគ្រឿងបន្លាស់សុទ្ធ ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <a
                 href="#catalog"
                 className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition"
@@ -574,95 +580,75 @@ export default function ShopPage() {
                 <span>កុម្ម៉ង់តាម Telegram</span>
               </a>
             </div>
-
-            {/* Quick Category Chips */}
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => jumpToCatalogTab('phones')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-[#9a7216] transition"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span>ទូរស័ព្ទ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => jumpToCatalogTab('appliances')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-[#9a7216] transition"
-              >
-                <Home className="h-3.5 w-3.5" />
-                <span>គ្រឿងបរិក្ខារផ្ទះ</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => jumpToCatalogTab('accessories')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-[#9a7216] transition"
-              >
-                <Headphones className="h-3.5 w-3.5" />
-                <span>គ្រឿងបន្លាស់</span>
-              </button>
-            </div>
-
-            {/* Trust Strip */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3 text-xs font-medium text-slate-600">
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>បង់រំលស់បាន</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#b5891f]" />
-                <span>មានធានាច្បាស់លាស់</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <RefreshCw className="h-3.5 w-3.5 text-slate-700" />
-                <span>ប្តូរស៊េរីបាន</span>
-              </span>
-            </div>
           </div>
 
-          {/* Right Featured Showcase */}
+          {/* Right Featured Showcase with Prev/Next */}
           <div className="lg:col-span-5 relative flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-8 text-white">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.28),transparent_60%)]" />
-            <div className="relative flex flex-col items-center text-center space-y-4 w-full max-w-xs">
-              <div className="relative h-56 w-56 rounded-3xl bg-white p-4 flex items-center justify-center shadow-2xl">
-                <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                  មានក្នុងស្តុក
-                </span>
-                {featuredPhone?.condition && (
-                  <span className="absolute right-2.5 top-2.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-semibold text-[#9a7216]">
-                    {featuredPhone.condition}
-                  </span>
+            <div className="relative flex flex-col items-center text-center space-y-4 w-full">
+              <div className="relative flex items-center justify-center w-full">
+                {featuredSlides.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={prevFeatured}
+                    aria-label="ម៉ូដែលមុន"
+                    className="absolute left-0 sm:left-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
                 )}
-                {featuredImg ? (
-                  <img
-                    src={featuredImg}
-                    alt={featuredTitle}
-                    className="h-full w-full object-contain"
-                  />
-                ) : (
-                  <Smartphone className="h-20 w-20 text-slate-300" />
+
+                <div className="h-56 w-56 rounded-3xl bg-white p-4 flex items-center justify-center shadow-2xl">
+                  {featuredImg ? (
+                    <img
+                      src={featuredImg}
+                      alt={featuredTitle}
+                      className="h-full w-full object-contain transition-all duration-300"
+                    />
+                  ) : (
+                    <Smartphone className="h-20 w-20 text-slate-300" />
+                  )}
+                </div>
+
+                {featuredSlides.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={nextFeatured}
+                    aria-label="ម៉ូដែលបន្ទាប់"
+                    className="absolute right-0 sm:right-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                 )}
               </div>
+
               {featuredPhone && (
-                <div className="space-y-1.5 w-full">
+                <div>
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#f0cf65]">
                     ម៉ូដែលលេចធ្លោក្នុងស្តុក
                   </span>
-                  <p className="text-lg font-bold line-clamp-1">
+                  <p className="text-lg font-bold mt-0.5 line-clamp-1">
                     {featuredTitle}
                   </p>
-                  <p className="text-xl font-extrabold text-[#f0cf65]">
+                  <p className="text-xl font-extrabold text-[#f0cf65] mt-1">
                     ${Number(featuredPhone.sell_price || 0).toLocaleString()}
                   </p>
-                  <a
-                    href={buildTelegramOrderUrl(featuredOrderMsg)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#d4af37] px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-[#f0cf65] transition"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>កុម្ម៉ង់ម៉ូដែលនេះ</span>
-                  </a>
+                </div>
+              )}
+
+              {featuredSlides.length > 1 && (
+                <div className="flex items-center gap-1.5 pt-1">
+                  {featuredSlides.map((p, idx) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setFeaturedIndex(idx)}
+                      aria-label={`ម៉ូដែលទី ${idx + 1}`}
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === safeFeaturedIndex ? 'w-5 bg-[#f0cf65]' : 'w-1.5 bg-white/35 hover:bg-white/60'
+                      }`}
+                    />
+                  ))}
                 </div>
               )}
             </div>
