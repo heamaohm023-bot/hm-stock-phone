@@ -16,6 +16,10 @@ import {
   BatteryCharging,
   CheckCircle2,
   ArrowUpRight,
+  Clock,
+  Star,
+  Gift,
+  MessageCircle,
 } from 'lucide-react';
 
 interface PhoneUnit {
@@ -41,7 +45,7 @@ interface AccessoryUnit {
 }
 
 const SHOP_PHONE = '070272607';
-const TELEGRAM_USERNAME = 'your_telegram_username';
+const TELEGRAM_USERNAME = 'your_telegram_username'; // ប្តូរទៅជា Username Telegram ពិត (គ្មាន @)
 
 function buildTelegramOrderUrl(message: string) {
   const encoded = encodeURIComponent(message);
@@ -108,12 +112,26 @@ export default function ShopPage() {
     );
   }, [accessories, searchQuery]);
 
+  function handleQuickCategory(action: 'phones' | 'accessories' | 'Apple' | 'Samsung') {
+    if (action === 'accessories') {
+      setActiveTab('accessories');
+    } else {
+      setActiveTab('phones');
+      if (action === 'Apple' || action === 'Samsung') {
+        setSelectedBrand(action);
+      } else {
+        setSelectedBrand('ទាំងអស់');
+      }
+    }
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  }
+
   return (
     <div className="min-h-screen bg-[#060b14] text-slate-100 selection:bg-[#d4af37] selection:text-[#0b1322]">
-      {/* Sticky Glass Header */}
-      <header className="sticky top-0 z-40 border-b border-[#d4af37]/15 bg-[#060b14]/80 backdrop-blur-xl">
+      {/* 1. Sticky Glass Header */}
+      <header className="sticky top-0 z-40 border-b border-[#d4af37]/15 bg-[#060b14]/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
-          <div className="flex items-center gap-3">
+          <a href="#" className="flex items-center gap-3">
             <div className="relative">
               <div className="absolute -inset-0.5 rounded-full bg-gradient-to-tr from-[#d4af37] to-[#fceabb] opacity-50 blur-xs" />
               <img
@@ -128,7 +146,22 @@ export default function ShopPage() {
               </h1>
               <p className="text-[11px] tracking-wider text-slate-400">HM Phone Shop</p>
             </div>
-          </div>
+          </a>
+
+          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+            <a href="#catalog" className="hover:text-[#fceabb] transition">
+              ស្តុកទំនិញ
+            </a>
+            <a href="#services" className="hover:text-[#fceabb] transition">
+              សេវាកម្ម
+            </a>
+            <a href="#reviews" className="hover:text-[#fceabb] transition">
+              មតិអតិថិជន
+            </a>
+            <a href="#contact" className="hover:text-[#fceabb] transition">
+              ទាក់ទង
+            </a>
+          </nav>
 
           <div className="flex items-center gap-2">
             <a
@@ -151,70 +184,90 @@ export default function ShopPage() {
         </div>
       </header>
 
-      {/* Luxury Hero Section */}
-      <section className="relative overflow-hidden border-b border-slate-800/70 px-4 py-16 sm:py-24">
-        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-[640px] rounded-full bg-[#d4af37]/15 blur-[120px]" />
-        <div className="relative mx-auto max-w-4xl text-center space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10 px-4 py-1.5 text-xs font-medium text-[#fceabb] backdrop-blur-sm">
-            <Sparkles className="h-3.5 w-3.5 text-[#d4af37]" />
-            <span>ទំនុកចិត្ត គុណភាព និងតម្លៃសមរម្យ</span>
+      {/* 2. Luxury Hero Banner + Promo Strip */}
+      <section className="relative overflow-hidden border-b border-slate-800/70 px-4 pt-12 pb-16 sm:pt-16 sm:pb-24">
+        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-96 w-[720px] rounded-full bg-[#d4af37]/15 blur-[130px]" />
+
+        <div className="relative mx-auto max-w-6xl">
+          {/* Promo Bar */}
+          <div className="mx-auto mb-8 flex max-w-fit items-center gap-2 rounded-full border border-[#d4af37]/35 bg-[#d4af37]/10 px-4 py-1.5 text-xs font-medium text-[#fceabb] backdrop-blur-sm">
+            <Gift className="h-3.5 w-3.5 text-[#d4af37] shrink-0" />
+            <span>ប្រូម៉ូសិនចុងឆ្នាំ៖ បញ្ចុះតម្លៃពិសេស + ថែមកាដូជាច្រើន</span>
           </div>
 
-          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-white">
-            ទិញ-លក់ ប្តូរស៊េរី{' '}
-            <span className="bg-gradient-to-r from-[#fceabb] via-[#d4af37] to-[#f0cf65] bg-clip-text text-transparent">
-              ទូរស័ព្ទ & គ្រឿងបន្លាស់
-            </span>
-          </h2>
-
-          <p className="mx-auto max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
-            មានលក់ទូរស័ព្ទមួយទឹក និងថ្មី ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <a
-              href="#catalog"
-              className="rounded-xl bg-gradient-to-r from-[#d4af37] to-[#f0cf65] px-7 py-3.5 text-sm font-bold text-[#0b1322] shadow-xl shadow-[#d4af37]/20 hover:brightness-110 transition"
-            >
-              មើលស្តុកទំនិញ
-            </a>
-            <a
-              href={`https://t.me/${TELEGRAM_USERNAME}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0b1322]/80 px-7 py-3.5 text-sm font-bold text-white hover:border-[#d4af37]/60 hover:text-[#fceabb] transition"
-            >
-              <Send className="h-4 w-4 text-[#d4af37]" />
-              <span>ទាក់ទង Telegram</span>
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* Services Strip */}
-      <section className="mx-auto max-w-6xl px-4 -mt-6 relative z-10">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {[
-            { icon: Smartphone, title: 'ទិញ-លក់ & ប្តូរស៊េរី', desc: 'វាយតម្លៃខ្ពស់ ទូរស័ព្ទស្អាត' },
-            { icon: CreditCard, title: 'សេវាបង់រំលស់', desc: 'ឯកសារងាយស្រួល ការប្រាក់ទាប' },
-            { icon: Wrench, title: 'ជួសជុលគ្រប់ប្រភេទ', desc: 'ប្តូរអេក្រង់ ថ្ម និងម៉ាស៊ីន' },
-            { icon: ShieldCheck, title: 'ធានាច្បាស់លាស់', desc: 'មានវិក្កយបត្រ និងធានាពីហាង' },
-          ].map((srv) => (
-            <div
-              key={srv.title}
-              className="group rounded-2xl border border-slate-800/90 bg-[#0b1322]/90 p-4 sm:p-5 backdrop-blur-md hover:border-[#d4af37]/40 transition"
-            >
-              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/20 group-hover:bg-[#d4af37]/20 transition">
-                <srv.icon className="h-5 w-5 text-[#d4af37]" />
-              </div>
-              <h3 className="text-sm font-bold text-white">{srv.title}</h3>
-              <p className="mt-1 text-xs text-slate-400">{srv.desc}</p>
+          <div className="mx-auto max-w-4xl text-center space-y-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-[#0b1322]/70 px-4 py-1 text-[11px] font-medium text-slate-300">
+              <Sparkles className="h-3.5 w-3.5 text-[#d4af37]" />
+              <span>ទំនុកចិត្ត គុណភាព និងតម្លៃសមរម្យ</span>
             </div>
-          ))}
+
+            <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-white">
+              ទិញ-លក់ ប្តូរស៊េរី{' '}
+              <span className="bg-gradient-to-r from-[#fceabb] via-[#d4af37] to-[#f0cf65] bg-clip-text text-transparent">
+                ទូរស័ព្ទ & គ្រឿងបន្លាស់
+              </span>
+            </h2>
+
+            <p className="mx-auto max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
+              មានលក់ទូរស័ព្ទមួយទឹក និងថ្មី ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <a
+                href="#catalog"
+                className="rounded-xl bg-gradient-to-r from-[#d4af37] to-[#f0cf65] px-7 py-3.5 text-sm font-bold text-[#0b1322] shadow-xl shadow-[#d4af37]/20 hover:brightness-110 transition"
+              >
+                មើលស្តុកទំនិញ ({phones.length + accessories.length})
+              </a>
+              <a
+                href={`https://t.me/${TELEGRAM_USERNAME}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0b1322]/80 px-7 py-3.5 text-sm font-bold text-white hover:border-[#d4af37]/60 hover:text-[#fceabb] transition"
+              >
+                <Send className="h-4 w-4 text-[#d4af37]" />
+                <span>កុម្ម៉ង់តាម Telegram</span>
+              </a>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Product Catalog */}
+      {/* 3. Quick Categories */}
+      <section className="mx-auto max-w-6xl px-4 -mt-7 relative z-10">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {[
+            { label: 'ទូរស័ព្ទទាំងអស់', icon: Smartphone, onClick: () => handleQuickCategory('phones') },
+            { label: 'iPhone (Apple)', icon: Sparkles, onClick: () => handleQuickCategory('Apple') },
+            { label: 'Samsung', icon: Smartphone, onClick: () => handleQuickCategory('Samsung') },
+            { label: 'គ្រឿងបន្លាស់', icon: Headphones, onClick: () => handleQuickCategory('accessories') },
+            { label: 'សេវាបង់រំលស់', icon: CreditCard, href: '#services' },
+          ].map((cat) =>
+            cat.href ? (
+              <a
+                key={cat.label}
+                href={cat.href}
+                className="flex items-center justify-center gap-2 rounded-2xl border border-slate-800/90 bg-[#0b1322]/95 px-4 py-3.5 text-xs font-bold text-slate-200 backdrop-blur-md hover:border-[#d4af37]/60 hover:text-[#fceabb] transition shadow-lg"
+              >
+                <cat.icon className="h-4 w-4 text-[#d4af37] shrink-0" />
+                <span className="truncate">{cat.label}</span>
+              </a>
+            ) : (
+              <button
+                key={cat.label}
+                type="button"
+                onClick={cat.onClick}
+                className="flex items-center justify-center gap-2 rounded-2xl border border-slate-800/90 bg-[#0b1322]/95 px-4 py-3.5 text-xs font-bold text-slate-200 backdrop-blur-md hover:border-[#d4af37]/60 hover:text-[#fceabb] transition shadow-lg"
+              >
+                <cat.icon className="h-4 w-4 text-[#d4af37] shrink-0" />
+                <span className="truncate">{cat.label}</span>
+              </button>
+            )
+          )}
+        </div>
+      </section>
+
+      {/* 4. Product Catalog */}
       <section id="catalog" className="mx-auto max-w-6xl px-4 py-14 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
@@ -424,19 +477,142 @@ export default function ShopPage() {
         )}
       </section>
 
-      {/* Footer */}
-      <footer className="mt-8 border-t border-slate-800/80 bg-[#0b1322]/90 px-4 py-10">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-          <div className="space-y-1">
-            <p className="font-bold text-[#fceabb]">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
-            <p className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-              <MapPin className="h-3.5 w-3.5 text-[#d4af37]" />
-              <span>ភ្នំពេញ — សូមទាក់ទងមកកាន់ {SHOP_PHONE}</span>
+      {/* 5. Why Choose Us / Services */}
+      <section id="services" className="border-t border-slate-800/70 bg-[#0b1322]/40 px-4 py-14">
+        <div className="mx-auto max-w-6xl space-y-8">
+          <div className="text-center space-y-2">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">
+              ហេតុអ្វីជ្រើសរើស <span className="text-[#d4af37]">ហាង ហ៊ា ម៉ៅ</span>?
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-400">
+              សេវាកម្មរហ័ស ទំនុកចិត្តខ្ពស់ និងការធានាច្បាស់លាស់
             </p>
           </div>
-          <p className="text-[11px] text-slate-500">
-            © 2026 HM Phone Shop. All rights reserved.
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { icon: Smartphone, title: 'ទិញ-លក់ & ប្តូរស៊េរី', desc: 'វាយតម្លៃខ្ពស់ ទូរស័ព្ទស្អាតដូចថ្មី' },
+              { icon: CreditCard, title: 'សេវាបង់រំលស់', desc: 'ឯកសារងាយស្រួល ការប្រាក់ទាប រហ័សទាន់ចិត្ត' },
+              { icon: Wrench, title: 'ជួសជុលគ្រប់ប្រភេទ', desc: 'ប្តូរអេក្រង់ ថ្ម និងម៉ាស៊ីនដោយជាងជំនាញ' },
+              { icon: ShieldCheck, title: 'ធានាច្បាស់លាស់', desc: 'មានវិក្កយបត្រ និងអាចឆែកធានាតាមប្រព័ន្ធបាន' },
+            ].map((srv) => (
+              <div
+                key={srv.title}
+                className="group rounded-2xl border border-slate-800/90 bg-[#0b1322] p-5 hover:border-[#d4af37]/40 transition"
+              >
+                <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/20 group-hover:bg-[#d4af37]/20 transition">
+                  <srv.icon className="h-5 w-5 text-[#d4af37]" />
+                </div>
+                <h3 className="text-sm font-bold text-white">{srv.title}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{srv.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Social Proof / Customer Reviews */}
+      <section id="reviews" className="mx-auto max-w-6xl px-4 py-14 space-y-8">
+        <div className="text-center space-y-2">
+          <h2 className="text-2xl sm:text-3xl font-bold text-white">
+            មតិអតិថិជនដែលបានទិញនៅហាង
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-400">
+            អរគុណអតិថិជនទាំងអស់សម្រាប់ការជឿទុកចិត្ត
           </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            {
+              name: 'សុខា រតនា',
+              note: 'ទិញ iPhone មួយទឹក ស្អាតដូចថ្មី ថ្មខ្ពស់ ហើយម្ចាស់ហាងណែនាំល្អណាស់។',
+            },
+            {
+              name: 'ចាន់ ដារ៉ា',
+              note: 'សេវាបង់រំលស់លឿន ឯកសារងាយស្រួល តម្លៃសមរម្យ និងមានធានាច្បាស់លាស់។',
+            },
+            {
+              name: 'វិចិត្រ សម្បត្តិ',
+              note: 'ប្តូរអេក្រង់ និងទិញគ្រឿងបន្លាស់នៅទីនេះ គុណភាពល្អ ទំនុកចិត្តខ្ពស់។',
+            },
+          ].map((rev) => (
+            <div
+              key={rev.name}
+              className="rounded-2xl border border-slate-800/90 bg-[#0b1322] p-5 space-y-3"
+            >
+              <div className="flex items-center gap-1 text-[#d4af37]">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star key={i} className="h-3.5 w-3.5 fill-[#d4af37]" />
+                ))}
+              </div>
+              <p className="text-xs leading-relaxed text-slate-300">“{rev.note}”</p>
+              <div className="flex items-center gap-2 pt-1 text-xs font-bold text-[#fceabb]">
+                <MessageCircle className="h-3.5 w-3.5 text-[#d4af37]" />
+                <span>{rev.name}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 7. Footer & Contact */}
+      <footer id="contact" className="border-t border-slate-800/80 bg-[#0b1322] px-4 py-12">
+        <div className="mx-auto max-w-6xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <img
+                src="/logo.jpg"
+                alt="HM Phone Shop"
+                className="h-10 w-10 rounded-full border border-[#d4af37]/60 object-cover"
+              />
+              <div>
+                <p className="font-bold text-[#fceabb]">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
+                <p className="text-[11px] text-slate-400">ទិញ-លក់ ប្តូរស៊េរី ទូរស័ព្ទ & គ្រឿងបន្លាស់</p>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-400">
+              ធានាគុណភាពច្បាស់លាស់ តម្លៃសមរម្យ និងសេវាកម្មរួសរាយរាក់ទាក់។
+            </p>
+          </div>
+
+          <div className="space-y-2.5 text-xs text-slate-300">
+            <p className="font-bold text-white text-sm mb-3">ព័ត៌មានទំនាក់ទំនង</p>
+            <p className="flex items-center gap-2">
+              <Phone className="h-4 w-4 text-[#d4af37] shrink-0" />
+              <a href={`tel:${SHOP_PHONE}`} className="hover:text-[#fceabb] transition">
+                {SHOP_PHONE}
+              </a>
+            </p>
+            <p className="flex items-center gap-2">
+              <Send className="h-4 w-4 text-[#d4af37] shrink-0" />
+              <a
+                href={`https://t.me/${TELEGRAM_USERNAME}`}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-[#fceabb] transition"
+              >
+                t.me/{TELEGRAM_USERNAME}
+              </a>
+            </p>
+            <p className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-[#d4af37] shrink-0" />
+              <span>ភ្នំពេញ (ដាក់អាសយដ្ឋានពិតរបស់ហាងនៅទីនេះ)</span>
+            </p>
+          </div>
+
+          <div className="space-y-2.5 text-xs text-slate-300">
+            <p className="font-bold text-white text-sm mb-3">ម៉ោងបើកហាង</p>
+            <p className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#d4af37] shrink-0" />
+              <span>ចន្ទ – អាទិត្យ៖ 08:00 ព្រឹក – 08:00 យប់</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="mx-auto max-w-6xl mt-8 pt-6 border-t border-slate-800/70 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+          <p>© 2026 HM Phone Shop. All rights reserved.</p>
+          <p>ហាង ហ៊ា ម៉ៅ — HM Phone Shop</p>
         </div>
       </footer>
     </div>
