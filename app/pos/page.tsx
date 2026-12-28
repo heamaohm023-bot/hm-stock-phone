@@ -25,6 +25,8 @@ import {
   Printer,
   Pencil,
   Send,
+  Copy,
+  Check,
 } from 'lucide-react';
 import ImeiScannerModal from '@/components/ImeiScannerModal';
 
@@ -55,7 +57,7 @@ interface AccessoryUnit {
 interface CartItem {
   key: string;
   item_type: 'phone' | 'accessory';
-  id: string; // phone_unit_id ឬ accessory_id
+  id: string;
   phone_unit_id?: string;
   accessory_id?: string;
   title: string;
@@ -152,10 +154,43 @@ export default function PosPage() {
   const [selectedBank, setSelectedBank] = useState(BANK_QR_LIST[0]);
   const [showScanner, setShowScanner] = useState(false);
   const [invoiceData, setInvoiceData] = useState<InvoiceData | null>(null);
+  const [copiedInvoice, setCopiedInvoice] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [sendingReport, setSendingReport] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  async function handleCopyInvoice() {
+    if (!invoiceData) return;
+    const lines = [
+      `🧾 វិក្កយបត្រ ហាង ហ៊ា ម៉ៅ (HM Phone Shop)`,
+      `លេខវិក្កយបត្រ: ${invoiceData.invoiceNo}`,
+      `កាលបរិច្ឆេទ: ${invoiceData.dateStr}`,
+      `អតិថិជន: ${invoiceData.customerName}${invoiceData.customerPhone ? ` (${invoiceData.customerPhone})` : ''}`,
+      `ធានា: ${invoiceData.warrantyMonths === '0' ? 'គ្មានធានា' : `${invoiceData.warrantyMonths} ខែ`}`,
+      `━━━━━━━━━━━━━━`,
+      ...invoiceData.items.map(
+        (item) =>
+          `• ${item.title}${item.item_type === 'accessory' ? ` x${item.qty}` : ''} — $${Number(item.sell_price * item.qty).toLocaleString()}${item.imei ? ` (IMEI: ${item.imei})` : ''}`
+      ),
+      invoiceData.freebiesNote ? `🎁 កាដូថែម: ${invoiceData.freebiesNote}` : null,
+      `━━━━━━━━━━━━━━`,
+      invoiceData.discount > 0 ? `បញ្ចុះតម្លៃ: -$${invoiceData.discount.toLocaleString()}` : null,
+      `💰 សរុបត្រូវបង់: $${invoiceData.totalAmount.toLocaleString()} (≈ ${invoiceData.totalKHR.toLocaleString()} ៛)`,
+      `ទូទាត់តាម: ${invoiceData.paymentLabel}`,
+      `សូមអរគុណដែលបានគាំទ្រ ហាង ហ៊ា ម៉ៅ 🙏`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      await navigator.clipboard.writeText(lines);
+      setCopiedInvoice(true);
+      setTimeout(() => setCopiedInvoice(false), 2000);
+    } catch {
+      // Ignore clipboard error
+    }
+  }
 
   async function handleSendDailyReport() {
     setSendingReport(true);
@@ -378,7 +413,6 @@ export default function PosPage() {
     }
   }
 
-  // គណនាទឹកប្រាក់
   const subtotal = cart.reduce(
     (sum, item) => sum + Number(item.sell_price || 0) * item.qty,
     0
@@ -448,7 +482,6 @@ export default function PosPage() {
         throw new Error(posResult?.error || 'មិនអាចរក្សាទុកវិក្កយបត្របានទេ');
       }
 
-      // ផ្ញើដំណឹងចូល Telegram Topic: Sales
       try {
         const firstItem = cart[0];
         const titleText =
@@ -488,9 +521,10 @@ export default function PosPage() {
           }),
         });
       } catch {
-        // មិនឱ្យរំខានការលក់ទេ បើ Telegram API មានបញ្ហា
+        // មិនឱ្យរំខានការលក់ទេ
       }
 
+      setCopiedInvoice(false);
       setInvoiceData({
         invoiceNo,
         dateStr: nowStr,
@@ -626,7 +660,6 @@ export default function PosPage() {
             mobileTab === 'stock' ? 'block' : 'hidden'
           } lg:block lg:col-span-2 space-y-4 min-w-0`}
         >
-          {/* Tabs */}
           <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200/80 shadow-xs">
             <button
               type="button"
@@ -889,7 +922,6 @@ export default function PosPage() {
             )}
           </div>
 
-          {/* រាយទំនិញក្នុងកន្ត្រក */}
           {cart.length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-400">
               មិនទាន់មានទំនិញក្នុងកន្ត្រកទេ
@@ -1062,7 +1094,6 @@ export default function PosPage() {
               </div>
             </div>
 
-            {/* កាដូថែម */}
             <div className="space-y-1.5 pt-1">
               <div className="relative">
                 <Gift className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#d4af37]" />
@@ -1507,7 +1538,24 @@ export default function PosPage() {
               សូមអរគុណដែលបានគាំទ្រ ហាង ហ៊ា ម៉ៅ (HM Phone Shop) 🙏
             </p>
 
-            <div className="no-print flex gap-2 pt-2">
+            <div className="no-print flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleCopyInvoice}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
+              >
+                {copiedInvoice ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    <span className="text-emerald-700">បានចម្លង!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    <span>Copy សារ</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -1519,7 +1567,7 @@ export default function PosPage() {
               <button
                 type="button"
                 onClick={() => setInvoiceData(null)}
-                className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
                 បិទ
               </button>
