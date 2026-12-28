@@ -45,8 +45,8 @@ interface AccessoryUnit {
   image_url?: string | null;
 }
 
-const SHOP_PHONE = '070272607';
-const TELEGRAM_USERNAME = 'your_telegram_username'; // ប្តូរទៅជា Username Telegram ពិត (គ្មាន @)
+const SHOP_PHONE = '+85510222909';
+const TELEGRAM_USERNAME = 'HeaMao_PhoneShop'; // ប្តូរទៅជា Username Telegram ពិត (គ្មាន @)
 
 function buildTelegramOrderUrl(message: string) {
   return `https://t.me/${TELEGRAM_USERNAME}?text=${encodeURIComponent(message)}`;
