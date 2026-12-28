@@ -25,6 +25,8 @@ import {
   ChevronRight,
   SlidersHorizontal,
   BadgeCheck,
+  Menu,
+  X,
 } from 'lucide-react';
 
 interface PhoneUnit {
@@ -356,6 +358,7 @@ export default function ShopPage() {
   const [selectedAccessoryGroup, setSelectedAccessoryGroup] = useState<AccessorySubcategoryKey>('all');
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     async function fetchCatalog() {
@@ -522,12 +525,13 @@ export default function ShopPage() {
             <a href="#contact" className="hover:text-slate-950 transition">ទាក់ទង</a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          {/* Desktop Buttons */}
+          <div className="hidden md:flex items-center gap-2">
             <a
               href={`https://t.me/${TELEGRAM_USERNAME}`}
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition"
             >
               <Send className="h-3.5 w-3.5 text-[#c59b27]" />
               <span>Telegram</span>
@@ -540,7 +544,72 @@ export default function ShopPage() {
               <span>{SHOP_PHONE}</span>
             </a>
           </div>
+
+          {/* Mobile Menu Button */}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            aria-label="បើក Menu"
+            className="md:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-900 hover:bg-slate-100 transition"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
+
+        {/* Mobile Dropdown Menu */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-3 shadow-lg">
+            <nav className="flex flex-col space-y-1 text-sm font-semibold text-slate-800">
+              <a
+                href="#catalog"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
+              >
+                ស្តុកទំនិញ
+              </a>
+              <a
+                href="#services"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
+              >
+                សេវាកម្ម
+              </a>
+              <a
+                href="#reviews"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
+              >
+                មតិអតិថិជន
+              </a>
+              <a
+                href="#contact"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
+              >
+                ទាក់ទង
+              </a>
+            </nav>
+
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+              <a
+                href={`https://t.me/${TELEGRAM_USERNAME}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-2.5 text-xs font-semibold text-slate-800"
+              >
+                <Send className="h-3.5 w-3.5 text-[#c59b27]" />
+                <span>Telegram</span>
+              </a>
+              <a
+                href={`tel:${SHOP_PHONE}`}
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-900 py-2.5 text-xs font-semibold text-white"
+              >
+                <Phone className="h-3.5 w-3.5 text-[#f0cf65]" />
+                <span>ខលឥឡូវ</span>
+              </a>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Split Luxury Hero Banner (Compact on Mobile) */}
