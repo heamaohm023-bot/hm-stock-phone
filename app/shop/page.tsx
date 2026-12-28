@@ -1,4 +1,3 @@
-cat << 'EOF' > app/shop/page.tsx
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
@@ -443,4 +442,3 @@ export default function ShopPage() {
     </div>
   );
 }
-EOF
