@@ -1220,91 +1220,22 @@ export default function ShopPage() {
       </section>
 
       {/* Footer */}
-      <footer id="contact" className="border-t border-slate-200 bg-white px-4 py-12 text-xs text-slate-600">
-        <div className="mx-auto max-w-6xl space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-            {/* Column 1: Brand & Location */}
-            <div className="md:col-span-5 space-y-3">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/logo.jpg"
-                  alt="HM Phone Shop"
-                  className="h-10 w-10 rounded-full border border-[#d4af37] object-cover"
-                />
-                <div>
-                  <p className="text-sm font-bold text-slate-900">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
-                  <p className="text-[11px] font-medium text-[#a37c18]">ទូរស័ព្ទ • គ្រឿងបរិក្ខារផ្ទះ • គ្រឿងបន្លាស់</p>
-                </div>
-              </div>
-              <p className="leading-relaxed text-slate-600">
-                ធានាគុណភាពច្បាស់លាស់ មានវិក្កយបត្រត្រឹមត្រូវ និងសេវាបង់រំលស់រហ័សសម្រាប់អតិថិជន។
-              </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-slate-700">
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-[#b5891f]" />
-                  <span>ភ្នំពេញ</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-[#b5891f]" />
-                  <span>08:00 ព្រឹក – 08:00 យប់</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Column 2: Quick Links */}
-            <div className="md:col-span-3 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                តំណភ្ជាប់រហ័ស
-              </p>
-              <ul className="space-y-2">
-                <li>
-                  <a href="#catalog" className="hover:text-[#9a7216] transition">ស្តុកទំនិញ</a>
-                </li>
-                <li>
-                  <a href="#services" className="hover:text-[#9a7216] transition">សេវាកម្ម</a>
-                </li>
-                <li>
-                  <a href="#reviews" className="hover:text-[#9a7216] transition">មតិអតិថិជន</a>
-                </li>
-                <li>
-                  <a href="#contact" className="hover:text-[#9a7216] transition">ទាក់ទង</a>
-                </li>
-              </ul>
-            </div>
-
-            {/* Column 3: Direct Contact & CTA */}
-            <div className="md:col-span-4 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                ទាក់ទងផ្ទាល់
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <a
-                  href={`tel:${SHOP_PHONE}`}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
-                >
-                  <Phone className="h-3.5 w-3.5 text-[#f0cf65]" />
-                  <span>{SHOP_PHONE}</span>
-                </a>
-                <a
-                  href={`https://t.me/${TELEGRAM_USERNAME}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:border-[#d4af37] hover:text-[#9a7216] transition"
-                >
-                  <Send className="h-3.5 w-3.5 text-[#c59b27]" />
-                  <span>@{TELEGRAM_USERNAME}</span>
-                </a>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                ឆ្លើយតបរហ័សលើការសាកសួរតម្លៃ ប្តូរស៊េរី និងបង់រំលស់។
+      <footer id="contact" className="border-t border-slate-200 bg-white px-4 py-10">
+        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600">
+          <div className="flex items-center gap-3">
+            <img src="/logo.jpg" alt="HM Phone Shop" className="h-9 w-9 rounded-full border border-[#d4af37] object-cover" />
+            <div>
+              <p className="font-bold text-slate-900">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
+              <p className="flex items-center gap-1.5 mt-0.5">
+                <MapPin className="h-3.5 w-3.5 text-[#b5891f]" />
+                <span>ភ្នំពេញ</span>
+                <span>•</span>
+                <Clock className="h-3.5 w-3.5 text-[#b5891f]" />
+                <span>08:00 ព្រឹក – 08:00 យប់</span>
               </p>
             </div>
           </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-slate-100 pt-5 text-[11px] text-slate-500">
-            <p>© 2026 HM Phone Shop. All rights reserved.</p>
-            <p>ធានាច្បាស់លាស់ • មានវិក្កយបត្រ • ដឹកជញ្ជូនទូទាំងប្រទេស</p>
-          </div>
+          <p className="text-slate-500">© 2026 HM Phone Shop. All rights reserved.</p>
         </div>
       </footer>
     </div>
