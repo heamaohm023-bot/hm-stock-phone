@@ -85,7 +85,7 @@ function formatPhoneTitle(models: PhoneUnit['models']) {
   if (!models) return 'ទូរស័ព្ទ';
   const brand = (models.brand || '').trim();
   const name = (models.name || '').trim();
-  if (!brand) return name || 'ទូរស័ព្ទ';
+  if (!brand) return name || 'ទូរស័ពទ';
   if (name.toLowerCase().startsWith(brand.toLowerCase())) return name;
   return `${brand} ${name}`;
 }
@@ -251,7 +251,6 @@ function getApplianceSubcategory(category?: string, name?: string): Exclude<Appl
 function getAccessorySubcategory(category?: string, name?: string): Exclude<AccessorySubcategoryKey, 'all'> {
   const text = `${category || ''} ${name || ''}`.toLowerCase();
 
-  // 1. សាកថ្ម & ថាមពល (Charging & Power)
   if (
     [
       'សាកថ្ម',
@@ -276,7 +275,6 @@ function getAccessorySubcategory(category?: string, name?: string): Exclude<Acce
     return 'charging';
   }
 
-  // 2. កាស & សំឡេង (Audio & Earbuds)
   if (
     [
       'កាស',
@@ -294,7 +292,6 @@ function getAccessorySubcategory(category?: string, name?: string): Exclude<Acce
     return 'audio';
   }
 
-  // 3. សម្ភារៈការពារ (Protection)
   if (
     [
       'ស្រោម',
@@ -313,7 +310,6 @@ function getAccessorySubcategory(category?: string, name?: string): Exclude<Acce
     return 'protection';
   }
 
-  // 4. គ្រឿងបន្ថែមប្រចាំថ្ងៃ (Daily Gadgets)
   if (
     [
       'ជើងទម្រ',
@@ -336,7 +332,6 @@ function getAccessorySubcategory(category?: string, name?: string): Exclude<Acce
     return 'gadgets';
   }
 
-  // 5. ឧបករណ៍តភ្ជាប់ & ផ្សេងៗ (Adapters & Smart Gear)
   return 'adapters';
 }
 
@@ -482,8 +477,18 @@ export default function ShopPage() {
     setSearchQuery('');
   }
 
+  function jumpToCatalogTab(tab: 'phones' | 'appliances' | 'accessories') {
+    setActiveTab(tab);
+    const el = document.getElementById('catalog');
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  }
+
   const featuredPhone = phones[0];
   const featuredImg = featuredPhone?.image_url || featuredPhone?.models?.image_url || '';
+  const featuredTitle = formatPhoneTitle(featuredPhone?.models ?? null);
+  const featuredOrderMsg = featuredPhone
+    ? `សួស្តីហាង ហ៊ា ម៉ៅ! ខ្ញុំចាប់អារម្មណ៍ ${featuredTitle} (${featuredPhone.storage}, ${featuredPhone.color}) តម្លៃ $${Number(featuredPhone.sell_price || 0).toLocaleString()}`
+    : '';
 
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-slate-900">
@@ -543,15 +548,15 @@ export default function ShopPage() {
             </div>
 
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-snug text-slate-900">
-              មជ្ឈមណ្ឌលទូរស័ព្ទដៃ <br />
-              <span className="text-[#b5891f]">& គ្រឿងបរិក្ខារផ្ទះទំនើប</span>
+              ទិញ-លក់ ប្តូរស៊េរី <br />
+              <span className="text-[#b5891f]">ទូរស័ព្ទ & គ្រឿងបន្លាស់</span>
             </h2>
 
             <p className="max-w-lg text-sm sm:text-base leading-relaxed text-slate-600">
-              លក់ទូរស័ព្ទគ្រប់ប្រភេទ គ្រឿងបរិក្ខារផ្ទះទំនើប និងគ្រឿងបន្លាស់សុទ្ធ ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
+              ទូរស័ព្ទមួយទឹក និងថ្មី ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
                 href="#catalog"
                 className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition"
@@ -569,17 +574,69 @@ export default function ShopPage() {
                 <span>កុម្ម៉ង់តាម Telegram</span>
               </a>
             </div>
+
+            {/* Quick Category Chips */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => jumpToCatalogTab('phones')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-[#9a7216] transition"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span>ទូរស័ព្ទ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToCatalogTab('appliances')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-[#9a7216] transition"
+              >
+                <Home className="h-3.5 w-3.5" />
+                <span>គ្រឿងបរិក្ខារផ្ទះ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToCatalogTab('accessories')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-[#9a7216] transition"
+              >
+                <Headphones className="h-3.5 w-3.5" />
+                <span>គ្រឿងបន្លាស់</span>
+              </button>
+            </div>
+
+            {/* Trust Strip */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3 text-xs font-medium text-slate-600">
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>បង់រំលស់បាន</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#b5891f]" />
+                <span>មានធានាច្បាស់លាស់</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <RefreshCw className="h-3.5 w-3.5 text-slate-700" />
+                <span>ប្តូរស៊េរីបាន</span>
+              </span>
+            </div>
           </div>
 
           {/* Right Featured Showcase */}
           <div className="lg:col-span-5 relative flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-8 text-white">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.28),transparent_60%)]" />
-            <div className="relative flex flex-col items-center text-center space-y-4">
-              <div className="h-56 w-56 rounded-3xl bg-white p-4 flex items-center justify-center shadow-2xl">
+            <div className="relative flex flex-col items-center text-center space-y-4 w-full max-w-xs">
+              <div className="relative h-56 w-56 rounded-3xl bg-white p-4 flex items-center justify-center shadow-2xl">
+                <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  មានក្នុងស្តុក
+                </span>
+                {featuredPhone?.condition && (
+                  <span className="absolute right-2.5 top-2.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-semibold text-[#9a7216]">
+                    {featuredPhone.condition}
+                  </span>
+                )}
                 {featuredImg ? (
                   <img
                     src={featuredImg}
-                    alt="Featured Phone"
+                    alt={featuredTitle}
                     className="h-full w-full object-contain"
                   />
                 ) : (
@@ -587,16 +644,25 @@ export default function ShopPage() {
                 )}
               </div>
               {featuredPhone && (
-                <div>
+                <div className="space-y-1.5 w-full">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#f0cf65]">
                     ម៉ូដែលលេចធ្លោក្នុងស្តុក
                   </span>
-                  <p className="text-lg font-bold mt-0.5">
-                    {formatPhoneTitle(featuredPhone.models)}
+                  <p className="text-lg font-bold line-clamp-1">
+                    {featuredTitle}
                   </p>
-                  <p className="text-xl font-extrabold text-[#f0cf65] mt-1">
+                  <p className="text-xl font-extrabold text-[#f0cf65]">
                     ${Number(featuredPhone.sell_price || 0).toLocaleString()}
                   </p>
+                  <a
+                    href={buildTelegramOrderUrl(featuredOrderMsg)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#d4af37] px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-[#f0cf65] transition"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>កុម្ម៉ង់ម៉ូដែលនេះ</span>
+                  </a>
                 </div>
               )}
             </div>
@@ -662,7 +728,6 @@ export default function ShopPage() {
         {/* Sub-Filter Bar for Phones */}
         {activeTab === 'phones' && (
           <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3">
-            {/* Row 1: Brands */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 mr-1">
                 <SlidersHorizontal className="h-3.5 w-3.5 text-[#b5891f]" />
@@ -684,10 +749,8 @@ export default function ShopPage() {
               ))}
             </div>
 
-            {/* Row 2: Condition, Storage, Sort */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
               <div className="flex flex-wrap items-center gap-3">
-                {/* Condition */}
                 <div className="inline-flex rounded-xl bg-slate-100 p-1">
                   {[
                     { key: 'all', label: 'ទាំងអស់' },
@@ -709,7 +772,6 @@ export default function ShopPage() {
                   ))}
                 </div>
 
-                {/* Storage */}
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-medium text-slate-500">ទំហំ:</span>
                   <select
@@ -726,7 +788,6 @@ export default function ShopPage() {
                 </div>
               </div>
 
-              {/* Sort */}
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-slate-500">តម្រៀប:</span>
                 <select
@@ -824,7 +885,6 @@ export default function ShopPage() {
                     className="group rounded-3xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4 hover:shadow-lg hover:border-[#d4af37]/60 transition-all duration-300"
                   >
                     <div className="space-y-4">
-                      {/* ផ្ទៃរូបភាព bg-white គ្មានគែម */}
                       <div className="relative h-60 w-full rounded-2xl bg-white flex items-center justify-center overflow-hidden p-4">
                         <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
@@ -1220,22 +1280,88 @@ export default function ShopPage() {
       </section>
 
       {/* Footer */}
-      <footer id="contact" className="border-t border-slate-200 bg-white px-4 py-10">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600">
-          <div className="flex items-center gap-3">
-            <img src="/logo.jpg" alt="HM Phone Shop" className="h-9 w-9 rounded-full border border-[#d4af37] object-cover" />
-            <div>
-              <p className="font-bold text-slate-900">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
-              <p className="flex items-center gap-1.5 mt-0.5">
-                <MapPin className="h-3.5 w-3.5 text-[#b5891f]" />
-                <span>ភ្នំពេញ</span>
-                <span>•</span>
-                <Clock className="h-3.5 w-3.5 text-[#b5891f]" />
-                <span>08:00 ព្រឹក – 08:00 យប់</span>
+      <footer id="contact" className="border-t border-slate-200 bg-white px-4 py-12 text-xs text-slate-600">
+        <div className="mx-auto max-w-6xl space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+            <div className="md:col-span-5 space-y-3">
+              <div className="flex items-center gap-3">
+                <img
+                  src="/logo.jpg"
+                  alt="HM Phone Shop"
+                  className="h-10 w-10 rounded-full border border-[#d4af37] object-cover"
+                />
+                <div>
+                  <p className="text-sm font-bold text-slate-900">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
+                  <p className="text-[11px] font-medium text-[#a37c18]">ទូរស័ព្ទ • គ្រឿងបរិក្ខារផ្ទះ • គ្រឿងបន្លាស់</p>
+                </div>
+              </div>
+              <p className="leading-relaxed text-slate-600">
+                ធានាគុណភាពច្បាស់លាស់ មានវិក្កយបត្រត្រឹមត្រូវ និងសេវាបង់រំលស់រហ័សសម្រាប់អតិថិជន។
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-[#b5891f]" />
+                  <span>ភ្នំពេញ</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-[#b5891f]" />
+                  <span>08:00 ព្រឹក – 08:00 យប់</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="md:col-span-3 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                តំណភ្ជាប់រហ័ស
+              </p>
+              <ul className="space-y-2">
+                <li>
+                  <a href="#catalog" className="hover:text-[#9a7216] transition">ស្តុកទំនិញ</a>
+                </li>
+                <li>
+                  <a href="#services" className="hover:text-[#9a7216] transition">សេវាកម្ម</a>
+                </li>
+                <li>
+                  <a href="#reviews" className="hover:text-[#9a7216] transition">មតិអតិថិជន</a>
+                </li>
+                <li>
+                  <a href="#contact" className="hover:text-[#9a7216] transition">ទាក់ទង</a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="md:col-span-4 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                ទាក់ទងផ្ទាល់
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href={`tel:${SHOP_PHONE}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
+                >
+                  <Phone className="h-3.5 w-3.5 text-[#f0cf65]" />
+                  <span>{SHOP_PHONE}</span>
+                </a>
+                <a
+                  href={`https://t.me/${TELEGRAM_USERNAME}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:border-[#d4af37] hover:text-[#9a7216] transition"
+                >
+                  <Send className="h-3.5 w-3.5 text-[#c59b27]" />
+                  <span>@{TELEGRAM_USERNAME}</span>
+                </a>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                ឆ្លើយតបរហ័សលើការសាកសួរតម្លៃ ប្តូរស៊េរី និងបង់រំលស់។
               </p>
             </div>
           </div>
-          <p className="text-slate-500">© 2026 HM Phone Shop. All rights reserved.</p>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-slate-100 pt-5 text-[11px] text-slate-500">
+            <p>© 2026 HM Phone Shop. All rights reserved.</p>
+            <p>ធានាច្បាស់លាស់ • មានវិក្កយបត្រ • ដឹកជញ្ជូនទូទាំងប្រទេស</p>
+          </div>
         </div>
       </footer>
     </div>
