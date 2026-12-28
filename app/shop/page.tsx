@@ -51,8 +51,14 @@ interface AccessoryUnit {
   image_url?: string | null;
 }
 
+type SelectedItem =
+  | { type: 'phone'; data: PhoneUnit }
+  | { type: 'accessory'; data: AccessoryUnit; isAppliance: boolean };
+
 const SHOP_PHONE = '+85510222909';
 const TELEGRAM_USERNAME = 'HeaMao_PhoneShop';
+// ប្តូរ Link នេះទៅកាន់ Google Maps ទីតាំងហាងពិតរបស់បង
+const SHOP_MAP_URL = 'https://maps.google.com/?q=Phnom+Penh+Cambodia';
 
 const DEFAULT_BRANDS = ['ទាំងអស់', 'Apple', 'Samsung', 'OPPO', 'vivo', 'Xiaomi'];
 const STORAGE_OPTIONS = ['ទាំងអស់', '128GB', '256GB', '512GB', '1TB'];
@@ -83,7 +89,6 @@ function buildTelegramOrderUrl(message: string) {
   return `https://t.me/${TELEGRAM_USERNAME}?text=${encodeURIComponent(message)}`;
 }
 
-// ជួយកុំឱ្យជាប់ឈ្មោះ Brand ២ ដង (ឧ. Apple Apple iPhone)
 function formatPhoneTitle(models: PhoneUnit['models']) {
   if (!models) return 'ទូរស័ព្ទ';
   const brand = (models.brand || '').trim();
@@ -93,7 +98,6 @@ function formatPhoneTitle(models: PhoneUnit['models']) {
   return `${brand} ${name}`;
 }
 
-// បំប្លែងឈ្មោះពណ៌ទៅជាកូដពណ៌ (Color Swatch)
 function getColorHex(color?: string) {
   const c = (color || '').toLowerCase();
   if (c.includes('black') || c.includes('ខ្មៅ')) return '#1c1c1e';
@@ -109,7 +113,6 @@ function getColorHex(color?: string) {
   return '#cbd5e1';
 }
 
-// បែងចែកថាតើទំនិញណាជា "គ្រឿងបរិក្ខារផ្ទះ" តាម category ឬឈ្មោះ
 function isHomeApplianceCategory(category?: string, name?: string) {
   const text = `${category || ''} ${name || ''}`.toLowerCase();
   return [
@@ -119,7 +122,6 @@ function isHomeApplianceCategory(category?: string, name?: string) {
     'ផ្ទះ',
     'ម៉ាស៊ីន',
     'កង្ហារ',
-    'ទូរទឹកកក',
     'ទូរទឹកកក',
     'ទូក្លាសេ',
     'ឆ្នាំង',
@@ -158,10 +160,8 @@ function isHomeApplianceCategory(category?: string, name?: string) {
   ].some((kw) => text.includes(kw));
 }
 
-// ចាត់ថ្នាក់គ្រឿងបរិក្ខារផ្ទះចូលក្រុមទាំង ៥
 function getApplianceSubcategory(category?: string, name?: string): Exclude<ApplianceSubcategoryKey, 'all'> {
   const text = `${category || ''} ${name || ''}`.toLowerCase();
-
   if (
     [
       'ផ្ទះបាយ',
@@ -191,69 +191,28 @@ function getApplianceSubcategory(category?: string, name?: string): Exclude<Appl
   ) {
     return 'kitchen';
   }
-
   if (
-    [
-      'ត្រជាក់',
-      'ខ្យល់',
-      'កង្ហារ',
-      'បន្សុទ្ធខ្យល់',
-      'cooling',
-      'air conditioner',
-      'ac ',
-      'fan',
-      'air cooler',
-      'air purifier',
-    ].some((kw) => text.includes(kw))
+    ['ត្រជាក់', 'ខ្យល់', 'កង្ហារ', 'បន្សុទ្ធខ្យល់', 'cooling', 'air conditioner', 'ac ', 'fan', 'air cooler', 'air purifier'].some((kw) =>
+      text.includes(kw)
+    )
   ) {
     return 'cooling';
   }
-
   if (
-    [
-      'សម្អាត',
-      'បោកគក់',
-      'សម្ងួត',
-      'បូមធូលី',
-      'ឆ្នាំងអ៊ុត',
-      'អ៊ុត',
-      'washing',
-      'washer',
-      'dryer',
-      'laundry',
-      'vacuum',
-      'iron',
-      'steamer',
-      'cleaning',
-    ].some((kw) => text.includes(kw))
+    ['សម្អាត', 'បោកគក់', 'សម្ងួត', 'បូមធូលី', 'ឆ្នាំងអ៊ុត', 'អ៊ុត', 'washing', 'washer', 'dryer', 'laundry', 'vacuum', 'iron', 'steamer', 'cleaning'].some(
+      (kw) => text.includes(kw)
+    )
   ) {
     return 'cleaning';
   }
-
-  if (
-    [
-      'ទូទឹកកក',
-      'ទូរទឹកកក',
-      'ទូក្លាសេ',
-      'ធុងទឹក',
-      'ធំៗ',
-      'large',
-      'fridge',
-      'refrigerator',
-      'freezer',
-      'dispenser',
-    ].some((kw) => text.includes(kw))
-  ) {
+  if (['ទូទឹកកក', 'ទូរទឹកកក', 'ទូក្លាសេ', 'ធុងទឹក', 'ធំៗ', 'large', 'fridge', 'refrigerator', 'freezer', 'dispenser'].some((kw) => text.includes(kw))) {
     return 'large';
   }
-
   return 'bath_tech';
 }
 
-// ចាត់ថ្នាក់គ្រឿងបន្លាស់ចូលក្រុមទាំង ៥
 function getAccessorySubcategory(category?: string, name?: string): Exclude<AccessorySubcategoryKey, 'all'> {
   const text = `${category || ''} ${name || ''}`.toLowerCase();
-
   if (
     [
       'សាកថ្ម',
@@ -277,64 +236,15 @@ function getAccessorySubcategory(category?: string, name?: string): Exclude<Acce
   ) {
     return 'charging';
   }
-
-  if (
-    [
-      'កាស',
-      'បាស',
-      'សំឡេង',
-      'earbuds',
-      'airpods',
-      'galaxy buds',
-      'earphones',
-      'headphones',
-      'speaker',
-      'audio',
-    ].some((kw) => text.includes(kw))
-  ) {
+  if (['កាស', 'បាស', 'សំឡេង', 'earbuds', 'airpods', 'galaxy buds', 'earphones', 'headphones', 'speaker', 'audio'].some((kw) => text.includes(kw))) {
     return 'audio';
   }
-
-  if (
-    [
-      'ស្រោម',
-      'ហ្វីល',
-      'ការពារ',
-      'ឡេន',
-      'case',
-      'cover',
-      'screen protector',
-      'glass',
-      'privacy',
-      'lens',
-      'protection',
-    ].some((kw) => text.includes(kw))
-  ) {
+  if (['ស្រោម', 'ហ្វីល', 'ការពារ', 'ឡេន', 'case', 'cover', 'screen protector', 'glass', 'privacy', 'lens', 'protection'].some((kw) => text.includes(kw))) {
     return 'protection';
   }
-
-  if (
-    [
-      'ជើងទម្រ',
-      'ដងថត',
-      'ជើងកាមេរ៉ា',
-      'ខ្សែស្ពាយ',
-      'កងកាន់',
-      'សម្អាត',
-      'stand',
-      'holder',
-      'tripod',
-      'selfie',
-      'lanyard',
-      'grip',
-      'wallet',
-      'cleaning kit',
-      'gadget',
-    ].some((kw) => text.includes(kw))
-  ) {
+  if (['ជើងទម្រ', 'ដងថត', 'ជើងកាមេរ៉ា', 'ខ្សែស្ពាយ', 'កងកាន់', 'សម្អាត', 'stand', 'holder', 'tripod', 'selfie', 'lanyard', 'grip', 'wallet', 'cleaning kit', 'gadget'].some((kw) => text.includes(kw))) {
     return 'gadgets';
   }
-
   return 'adapters';
 }
 
@@ -345,20 +255,18 @@ export default function ShopPage() {
   const [activeTab, setActiveTab] = useState<'phones' | 'appliances' | 'accessories'>('phones');
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
-  // Phone Filters
+  // Filters
   const [selectedBrand, setSelectedBrand] = useState<string>('ទាំងអស់');
   const [selectedCondition, setSelectedCondition] = useState<'all' | 'new' | 'used'>('all');
   const [selectedStorage, setSelectedStorage] = useState<string>('ទាំងអស់');
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
-
-  // Appliance Sub-Filter
   const [selectedApplianceGroup, setSelectedApplianceGroup] = useState<ApplianceSubcategoryKey>('all');
-
-  // Accessory Sub-Filter
   const [selectedAccessoryGroup, setSelectedAccessoryGroup] = useState<AccessorySubcategoryKey>('all');
-
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Product Detail Modal state
+  const [selectedItem, setSelectedItem] = useState<SelectedItem | null>(null);
 
   useEffect(() => {
     async function fetchCatalog() {
@@ -376,15 +284,8 @@ export default function ShopPage() {
     fetchCatalog();
   }, []);
 
-  const homeAppliances = useMemo(
-    () => accessories.filter((a) => isHomeApplianceCategory(a.category, a.name)),
-    [accessories]
-  );
-
-  const phoneAccessories = useMemo(
-    () => accessories.filter((a) => !isHomeApplianceCategory(a.category, a.name)),
-    [accessories]
-  );
+  const homeAppliances = useMemo(() => accessories.filter((a) => isHomeApplianceCategory(a.category, a.name)), [accessories]);
+  const phoneAccessories = useMemo(() => accessories.filter((a) => !isHomeApplianceCategory(a.category, a.name)), [accessories]);
 
   const brands = useMemo(() => {
     const set = new Set<string>(DEFAULT_BRANDS);
@@ -397,70 +298,43 @@ export default function ShopPage() {
   const filteredPhones = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = phones.filter((p) => {
-      const brandMatch =
-        selectedBrand === 'ទាំងអស់' ||
-        (p.models?.brand || '').toLowerCase() === selectedBrand.toLowerCase();
+      const brandMatch = selectedBrand === 'ទាំងអស់' || (p.models?.brand || '').toLowerCase() === selectedBrand.toLowerCase();
       if (!brandMatch) return false;
-
       if (selectedCondition !== 'all') {
         const cond = (p.condition || '').toLowerCase();
         const isNew = cond.includes('new') || cond.includes('ថ្មី');
         if (selectedCondition === 'new' && !isNew) return false;
         if (selectedCondition === 'used' && isNew) return false;
       }
-
       if (selectedStorage !== 'ទាំងអស់') {
         const st = (p.storage || '').toLowerCase().replace(/\s+/g, '');
         if (!st.includes(selectedStorage.toLowerCase())) return false;
       }
-
       if (!q) return true;
       const name = formatPhoneTitle(p.models).toLowerCase();
-      return (
-        name.includes(q) ||
-        (p.storage || '').toLowerCase().includes(q) ||
-        (p.color || '').toLowerCase().includes(q)
-      );
+      return name.includes(q) || (p.storage || '').toLowerCase().includes(q) || (p.color || '').toLowerCase().includes(q);
     });
 
-    if (sortBy === 'price_asc') {
-      return [...list].sort((a, b) => Number(a.sell_price || 0) - Number(b.sell_price || 0));
-    }
-    if (sortBy === 'price_desc') {
-      return [...list].sort((a, b) => Number(b.sell_price || 0) - Number(a.sell_price || 0));
-    }
+    if (sortBy === 'price_asc') return [...list].sort((a, b) => Number(a.sell_price || 0) - Number(b.sell_price || 0));
+    if (sortBy === 'price_desc') return [...list].sort((a, b) => Number(b.sell_price || 0) - Number(a.sell_price || 0));
     return list;
   }, [phones, searchQuery, selectedBrand, selectedCondition, selectedStorage, sortBy]);
 
   const filteredAppliances = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return homeAppliances.filter((a) => {
-      if (selectedApplianceGroup !== 'all') {
-        const grp = getApplianceSubcategory(a.category, a.name);
-        if (grp !== selectedApplianceGroup) return false;
-      }
+      if (selectedApplianceGroup !== 'all' && getApplianceSubcategory(a.category, a.name) !== selectedApplianceGroup) return false;
       if (!q) return true;
-      return (
-        a.name.toLowerCase().includes(q) ||
-        (a.category || '').toLowerCase().includes(q) ||
-        (a.color || '').toLowerCase().includes(q)
-      );
+      return a.name.toLowerCase().includes(q) || (a.category || '').toLowerCase().includes(q) || (a.color || '').toLowerCase().includes(q);
     });
   }, [homeAppliances, searchQuery, selectedApplianceGroup]);
 
   const filteredAccessories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return phoneAccessories.filter((a) => {
-      if (selectedAccessoryGroup !== 'all') {
-        const grp = getAccessorySubcategory(a.category, a.name);
-        if (grp !== selectedAccessoryGroup) return false;
-      }
+      if (selectedAccessoryGroup !== 'all' && getAccessorySubcategory(a.category, a.name) !== selectedAccessoryGroup) return false;
       if (!q) return true;
-      return (
-        a.name.toLowerCase().includes(q) ||
-        (a.category || '').toLowerCase().includes(q) ||
-        (a.color || '').toLowerCase().includes(q)
-      );
+      return a.name.toLowerCase().includes(q) || (a.category || '').toLowerCase().includes(q) || (a.color || '').toLowerCase().includes(q);
     });
   }, [phoneAccessories, searchQuery, selectedAccessoryGroup]);
 
@@ -483,8 +357,7 @@ export default function ShopPage() {
   }
 
   const featuredSlides = phones.slice(0, 5);
-  const safeFeaturedIndex =
-    featuredSlides.length > 0 ? featuredIndex % featuredSlides.length : 0;
+  const safeFeaturedIndex = featuredSlides.length > 0 ? featuredIndex % featuredSlides.length : 0;
   const featuredPhone = featuredSlides[safeFeaturedIndex];
   const featuredImg = featuredPhone?.image_url || featuredPhone?.models?.image_url || '';
   const featuredTitle = formatPhoneTitle(featuredPhone?.models ?? null);
@@ -505,15 +378,9 @@ export default function ShopPage() {
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
           <a href="#" className="flex items-center gap-3">
-            <img
-              src="/logo.jpg"
-              alt="HM Phone Shop"
-              className="h-10 w-10 rounded-full border-2 border-[#d4af37] object-cover"
-            />
+            <img src="/logo.jpg" alt="HM Phone Shop" className="h-10 w-10 rounded-full border-2 border-[#d4af37] object-cover" />
             <div className="leading-tight">
-              <h1 className="text-sm sm:text-base font-bold text-slate-900">
-                ហាង ហ៊ា ម៉ៅ
-              </h1>
+              <h1 className="text-sm sm:text-base font-bold text-slate-900">ហាង ហ៊ា ម៉ៅ</h1>
               <p className="text-[11px] font-medium text-[#a37c18]">HM Phone Shop</p>
             </div>
           </a>
@@ -525,7 +392,6 @@ export default function ShopPage() {
             <a href="#contact" className="hover:text-slate-950 transition">ទាក់ទង</a>
           </nav>
 
-          {/* Desktop Buttons */}
           <div className="hidden md:flex items-center gap-2">
             <a
               href={`https://t.me/${TELEGRAM_USERNAME}`}
@@ -545,7 +411,6 @@ export default function ShopPage() {
             </a>
           </div>
 
-          {/* Mobile Menu Button */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((open) => !open)}
@@ -556,40 +421,14 @@ export default function ShopPage() {
           </button>
         </div>
 
-        {/* Mobile Dropdown Menu */}
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-3 shadow-lg">
             <nav className="flex flex-col space-y-1 text-sm font-semibold text-slate-800">
-              <a
-                href="#catalog"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
-              >
-                ស្តុកទំនិញ
-              </a>
-              <a
-                href="#services"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
-              >
-                សេវាកម្ម
-              </a>
-              <a
-                href="#reviews"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
-              >
-                មតិអតិថិជន
-              </a>
-              <a
-                href="#contact"
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition"
-              >
-                ទាក់ទង
-              </a>
+              <a href="#catalog" onClick={() => setMobileMenuOpen(false)} className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition">ស្តុកទំនិញ</a>
+              <a href="#services" onClick={() => setMobileMenuOpen(false)} className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition">សេវាកម្ម</a>
+              <a href="#reviews" onClick={() => setMobileMenuOpen(false)} className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition">មតិអតិថិជន</a>
+              <a href="#contact" onClick={() => setMobileMenuOpen(false)} className="rounded-xl px-3 py-2.5 hover:bg-slate-100 transition">ទាក់ទង</a>
             </nav>
-
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
               <a
                 href={`https://t.me/${TELEGRAM_USERNAME}`}
@@ -612,10 +451,9 @@ export default function ShopPage() {
         )}
       </header>
 
-      {/* Split Luxury Hero Banner (Compact on Mobile) */}
+      {/* Split Luxury Hero Banner */}
       <section className="mx-auto max-w-6xl px-4 pt-4 sm:pt-6 pb-4 sm:pb-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 overflow-hidden rounded-2xl sm:rounded-3xl bg-white border border-slate-200 shadow-sm">
-          {/* Left Copy */}
           <div className="lg:col-span-7 flex flex-col justify-center p-5 sm:p-10 lg:p-12 space-y-3 sm:space-y-5">
             <div className="inline-flex w-fit items-center gap-1.5 sm:gap-2 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 sm:px-3.5 sm:py-1.5 text-[10px] sm:text-xs font-semibold text-[#9a7216]">
               <Gift className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
@@ -651,7 +489,6 @@ export default function ShopPage() {
             </div>
           </div>
 
-          {/* Right Featured Showcase (Horizontal on Mobile, Vertical on Desktop) */}
           <div className="lg:col-span-5 relative flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 sm:p-8 text-white">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.28),transparent_60%)]" />
             <div className="relative flex flex-row lg:flex-col items-center lg:text-center gap-3.5 sm:gap-4 w-full">
@@ -678,17 +515,17 @@ export default function ShopPage() {
                   </button>
                 )}
 
-                <div className="h-24 w-24 sm:h-40 sm:w-40 lg:h-56 lg:w-56 rounded-2xl lg:rounded-3xl bg-white p-2 sm:p-3 lg:p-4 flex items-center justify-center shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => featuredPhone && setSelectedItem({ type: 'phone', data: featuredPhone })}
+                  className="h-24 w-24 sm:h-40 sm:w-40 lg:h-56 lg:w-56 rounded-2xl lg:rounded-3xl bg-white p-2 sm:p-3 lg:p-4 flex items-center justify-center shadow-xl hover:scale-105 transition"
+                >
                   {featuredImg ? (
-                    <img
-                      src={featuredImg}
-                      alt={featuredTitle}
-                      className="h-full w-full object-contain transition-all duration-300"
-                    />
+                    <img src={featuredImg} alt={featuredTitle} className="h-full w-full object-contain transition-all duration-300" />
                   ) : (
                     <Smartphone className="h-10 w-10 lg:h-20 lg:w-20 text-slate-300" />
                   )}
-                </div>
+                </button>
 
                 {featuredSlides.length > 1 && (
                   <button
@@ -707,9 +544,7 @@ export default function ShopPage() {
                   <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#f0cf65]">
                     ម៉ូដែលលេចធ្លោក្នុងស្តុក
                   </span>
-                  <p className="text-sm sm:text-lg font-bold mt-0.5 line-clamp-1">
-                    {featuredTitle}
-                  </p>
+                  <p className="text-sm sm:text-lg font-bold mt-0.5 line-clamp-1">{featuredTitle}</p>
                   <p className="text-lg sm:text-xl font-extrabold text-[#f0cf65] mt-0.5 sm:mt-1">
                     ${Number(featuredPhone.sell_price || 0).toLocaleString()}
                   </p>
@@ -721,9 +556,7 @@ export default function ShopPage() {
                           type="button"
                           onClick={() => setFeaturedIndex(idx)}
                           aria-label={`ម៉ូដែលទី ${idx + 1}`}
-                          className={`h-1.5 rounded-full transition-all ${
-                            idx === safeFeaturedIndex ? 'w-5 bg-[#f0cf65]' : 'w-1.5 bg-white/35 hover:bg-white/60'
-                          }`}
+                          className={`h-1.5 rounded-full transition-all ${idx === safeFeaturedIndex ? 'w-5 bg-[#f0cf65]' : 'w-1.5 bg-white/35 hover:bg-white/60'}`}
                         />
                       ))}
                     </div>
@@ -746,18 +579,15 @@ export default function ShopPage() {
         </div>
       </section>
 
-      {/* Catalog with 3 Tabs */}
+      {/* Catalog */}
       <section id="catalog" className="mx-auto max-w-6xl px-4 py-6 space-y-4">
-        {/* Main Tab Bar + Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 rounded-2xl bg-white border border-slate-200 p-2.5 sm:p-3 shadow-xs">
           <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab('phones')}
               className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold transition ${
-                activeTab === 'phones'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+                activeTab === 'phones' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               <Smartphone className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -767,9 +597,7 @@ export default function ShopPage() {
               type="button"
               onClick={() => setActiveTab('appliances')}
               className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold transition ${
-                activeTab === 'appliances'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+                activeTab === 'appliances' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               <Home className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -779,9 +607,7 @@ export default function ShopPage() {
               type="button"
               onClick={() => setActiveTab('accessories')}
               className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold transition ${
-                activeTab === 'accessories'
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+                activeTab === 'accessories' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               <Headphones className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
@@ -801,7 +627,6 @@ export default function ShopPage() {
           </div>
         </div>
 
-        {/* Sub-Filter Bar for Phones */}
         {activeTab === 'phones' && (
           <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -815,9 +640,7 @@ export default function ShopPage() {
                   type="button"
                   onClick={() => setSelectedBrand(b)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${
-                    selectedBrand === b
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
+                    selectedBrand === b ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
                   }`}
                 >
                   {b}
@@ -838,9 +661,7 @@ export default function ShopPage() {
                       type="button"
                       onClick={() => setSelectedCondition(c.key as 'all' | 'new' | 'used')}
                       className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
-                        selectedCondition === c.key
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                        selectedCondition === c.key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       {c.label}
@@ -856,9 +677,7 @@ export default function ShopPage() {
                     className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#d4af37] focus:outline-none"
                   >
                     {STORAGE_OPTIONS.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
+                      <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
                 </div>
@@ -880,7 +699,6 @@ export default function ShopPage() {
           </div>
         )}
 
-        {/* Sub-Filter Bar for Home Appliances (5 Groups) */}
         {activeTab === 'appliances' && (
           <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -894,9 +712,7 @@ export default function ShopPage() {
                   type="button"
                   onClick={() => setSelectedApplianceGroup(sub.key)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${
-                    selectedApplianceGroup === sub.key
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
+                    selectedApplianceGroup === sub.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
                   }`}
                 >
                   {sub.label}
@@ -906,7 +722,6 @@ export default function ShopPage() {
           </div>
         )}
 
-        {/* Sub-Filter Bar for Accessories (5 Groups) */}
         {activeTab === 'accessories' && (
           <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -920,9 +735,7 @@ export default function ShopPage() {
                   type="button"
                   onClick={() => setSelectedAccessoryGroup(sub.key)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${
-                    selectedAccessoryGroup === sub.key
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
+                    selectedAccessoryGroup === sub.key ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
                   }`}
                 >
                   {sub.label}
@@ -941,11 +754,7 @@ export default function ShopPage() {
           filteredPhones.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center space-y-3">
               <p className="text-sm text-slate-500">មិនទាន់មានទូរស័ព្ទត្រូវនឹងការស្វែងរកទេ</p>
-              <button
-                type="button"
-                onClick={resetPhoneFilters}
-                className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
-              >
+              <button type="button" onClick={resetPhoneFilters} className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition">
                 បង្ហាញទាំងអស់វិញ
               </button>
             </div>
@@ -960,7 +769,11 @@ export default function ShopPage() {
                     key={phone.id}
                     className="group rounded-2xl sm:rounded-3xl border border-slate-200 bg-white p-2.5 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-4 hover:shadow-lg hover:border-[#d4af37]/60 transition-all duration-300"
                   >
-                    <div className="space-y-2.5 sm:space-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem({ type: 'phone', data: phone })}
+                      className="text-left space-y-2.5 sm:space-y-4 w-full"
+                    >
                       <div className="relative h-36 sm:h-60 w-full rounded-xl sm:rounded-2xl bg-white flex items-center justify-center overflow-hidden p-2 sm:p-4">
                         <span className="absolute left-1 top-1 sm:left-2 sm:top-2 inline-flex items-center gap-0.5 sm:gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 sm:px-2.5 text-[9px] sm:text-[11px] font-semibold text-emerald-700">
                           <CheckCircle2 className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
@@ -972,11 +785,7 @@ export default function ShopPage() {
                           </span>
                         )}
                         {img ? (
-                          <img
-                            src={img}
-                            alt={title}
-                            className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"
-                          />
+                          <img src={img} alt={title} loading="lazy" className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300" />
                         ) : (
                           <Smartphone className="h-10 w-10 sm:h-14 sm:w-14 text-slate-300" />
                         )}
@@ -992,10 +801,7 @@ export default function ShopPage() {
                           )}
                           {phone.color && (
                             <span className="inline-flex items-center gap-1 rounded-md sm:rounded-lg bg-slate-100 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-medium text-slate-700">
-                              <span
-                                className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full border border-slate-300 shrink-0"
-                                style={{ backgroundColor: getColorHex(phone.color) }}
-                              />
+                              <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full border border-slate-300 shrink-0" style={{ backgroundColor: getColorHex(phone.color) }} />
                               <span className="hidden sm:inline">{phone.color}</span>
                             </span>
                           )}
@@ -1007,17 +813,15 @@ export default function ShopPage() {
                           )}
                         </div>
                         <div className="pt-1 sm:pt-2 flex flex-col sm:flex-row sm:items-baseline sm:justify-between">
-                          <p className="text-base sm:text-2xl font-extrabold text-slate-900">
-                            ${Number(phone.sell_price || 0).toLocaleString()}
-                          </p>
-                          <span className="text-[10px] sm:text-xs text-slate-500">មានធានាពីហាង</span>
+                          <p className="text-base sm:text-2xl font-extrabold text-slate-900">${Number(phone.sell_price || 0).toLocaleString()}</p>
+                          <span className="text-[10px] sm:text-xs text-slate-500">ចុចមើលលម្អិត</span>
                         </div>
                         <p className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[#9a7216]">
                           <Gift className="h-3.5 w-3.5 shrink-0" />
                           <span>ថែមស្រោម + ហ្វីល + បង់រំលស់បាន</span>
                         </p>
                       </div>
-                    </div>
+                    </button>
 
                     <a
                       href={buildTelegramOrderUrl(orderMsg)}
@@ -1040,11 +844,7 @@ export default function ShopPage() {
               <p className="text-sm text-slate-500">
                 មិនទាន់មានគ្រឿងបរិក្ខារផ្ទះក្នុងក្រុមនេះទេ (សូមដាក់ Category ក្នុងប្រព័ន្ធស្តុក ដូចជា &quot;ផ្ទះបាយ&quot; ឬ &quot;គ្រឿងបរិក្ខារផ្ទះ&quot;)
               </p>
-              <button
-                type="button"
-                onClick={resetApplianceFilters}
-                className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
-              >
+              <button type="button" onClick={resetApplianceFilters} className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition">
                 បង្ហាញទាំងអស់វិញ
               </button>
             </div>
@@ -1057,18 +857,18 @@ export default function ShopPage() {
                     key={item.id}
                     className="group rounded-2xl sm:rounded-3xl border border-slate-200 bg-white p-2.5 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-4 hover:shadow-lg hover:border-[#d4af37]/60 transition-all duration-300"
                   >
-                    <div className="space-y-2.5 sm:space-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItem({ type: 'accessory', data: item, isAppliance: true })}
+                      className="text-left space-y-2.5 sm:space-y-4 w-full"
+                    >
                       <div className="relative h-36 sm:h-56 w-full rounded-xl sm:rounded-2xl bg-white flex items-center justify-center overflow-hidden p-2 sm:p-4">
                         <span className="absolute left-1 top-1 sm:left-2 sm:top-2 inline-flex items-center gap-0.5 sm:gap-1 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 sm:px-2.5 text-[9px] sm:text-[11px] font-semibold text-[#9a7216]">
                           <Home className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                           <span>គ្រឿងផ្ទះ</span>
                         </span>
                         {item.image_url ? (
-                          <img
-                            src={item.image_url}
-                            alt={item.name}
-                            className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"
-                          />
+                          <img src={item.image_url} alt={item.name} loading="lazy" className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300" />
                         ) : (
                           <Home className="h-10 w-10 sm:h-14 sm:w-14 text-slate-300" />
                         )}
@@ -1081,15 +881,13 @@ export default function ShopPage() {
                           {item.color ? ` • ${item.color}` : ''}
                         </p>
                         <div className="pt-1 sm:pt-2 flex items-baseline justify-between">
-                          <p className="text-base sm:text-2xl font-extrabold text-slate-900">
-                            ${Number(item.sell_price || 0).toLocaleString()}
-                          </p>
+                          <p className="text-base sm:text-2xl font-extrabold text-slate-900">${Number(item.sell_price || 0).toLocaleString()}</p>
                           <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 sm:px-2 text-[10px] sm:text-[11px] font-semibold text-emerald-700">
                             សល់ {item.qty_in_stock}
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </button>
 
                     <a
                       href={buildTelegramOrderUrl(orderMsg)}
@@ -1111,11 +909,7 @@ export default function ShopPage() {
             <p className="text-sm text-slate-500">
               មិនទាន់មានគ្រឿងបន្លាស់ក្នុងក្រុមនេះទេ (សូមដាក់ Category ក្នុងប្រព័ន្ធស្តុក ដូចជា &quot;សាកថ្ម&quot;, &quot;កាស&quot;, ឬ &quot;ស្រោម&quot;)
             </p>
-            <button
-              type="button"
-              onClick={resetAccessoryFilters}
-              className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
-            >
+            <button type="button" onClick={resetAccessoryFilters} className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition">
               បង្ហាញទាំងអស់វិញ
             </button>
           </div>
@@ -1128,14 +922,14 @@ export default function ShopPage() {
                   key={acc.id}
                   className="group rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-3.5 flex flex-col justify-between gap-2.5 sm:gap-3 hover:shadow-md transition"
                 >
-                  <div className="space-y-2 sm:space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem({ type: 'accessory', data: acc, isAppliance: false })}
+                    className="text-left space-y-2 sm:space-y-3 w-full"
+                  >
                     <div className="h-32 sm:h-44 w-full rounded-xl bg-white flex items-center justify-center overflow-hidden p-2 sm:p-3">
                       {acc.image_url ? (
-                        <img
-                          src={acc.image_url}
-                          alt={acc.name}
-                          className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"
-                        />
+                        <img src={acc.image_url} alt={acc.name} loading="lazy" className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300" />
                       ) : (
                         <Headphones className="h-8 w-8 sm:h-10 sm:w-10 text-slate-300" />
                       )}
@@ -1147,15 +941,13 @@ export default function ShopPage() {
                         {acc.color ? ` • ${acc.color}` : ''}
                       </p>
                       <div className="flex items-center justify-between pt-1.5 sm:pt-2">
-                        <p className="text-sm sm:text-lg font-extrabold text-slate-900">
-                          ${Number(acc.sell_price || 0).toLocaleString()}
-                        </p>
+                        <p className="text-sm sm:text-lg font-extrabold text-slate-900">${Number(acc.sell_price || 0).toLocaleString()}</p>
                         <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 sm:px-2 text-[10px] sm:text-[11px] font-semibold text-emerald-700">
                           សល់ {acc.qty_in_stock}
                         </span>
                       </div>
                     </div>
-                  </div>
+                  </button>
 
                   <a
                     href={buildTelegramOrderUrl(orderMsg)}
@@ -1210,47 +1002,14 @@ export default function ShopPage() {
 
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {[
-            {
-              icon: Smartphone,
-              badge: 'វាយតម្លៃខ្ពស់',
-              title: 'ទិញ-លក់ & ប្តូរស៊េរី',
-              desc: 'ទទួលទិញ លក់ និងប្តូរស៊េរីទូរស័ព្ទថ្មី-មួយទឹក ម៉ាស៊ីនស្អាត តម្លៃសមរម្យ។',
-            },
-            {
-              icon: Home,
-              badge: 'ស្តុកច្រើនជម្រើស',
-              title: 'គ្រឿងបរិក្ខារផ្ទះ',
-              desc: 'ផ្ទះបាយ ត្រជាក់ & ខ្យល់ សម្អាត ទូទឹកកក និងបរិក្ខារទំនើបៗពេញផ្ទះ។',
-            },
-            {
-              icon: CreditCard,
-              badge: 'អនុម័តរហ័ស',
-              title: 'សេវាបង់រំលស់',
-              desc: 'ឯកសារងាយស្រួល ការប្រាក់ទាប មិនត្រូវការអ្នកធានាស្មុគស្មាញ។',
-            },
-            {
-              icon: Wrench,
-              badge: 'ឆែកម៉ាស៊ីនមិនគិតថ្លៃ',
-              title: 'ជួសជុលគ្រប់ប្រភេទ',
-              desc: 'ប្តូរអេក្រង់ ថ្ម និងដោះស្រាយបញ្ហាម៉ាស៊ីនដោយជាងជំនាញ។',
-            },
-            {
-              icon: ShieldCheck,
-              badge: 'អាចឆែកធានាបាន',
-              title: 'ធានាច្បាស់លាស់ & វិក្កយបត្រ',
-              desc: 'មានវិក្កយបត្រត្រឹមត្រូវ និងកំណត់រយៈពេលធានាច្បាស់លាស់លើប្រព័ន្ធ។',
-            },
-            {
-              icon: Truck,
-              badge: 'តំឡើងដល់ផ្ទះ',
-              title: 'ដឹកជញ្ជូន & តំឡើង',
-              desc: 'ដឹករហ័សទូទាំងរាជធានី-ខេត្ត និងជួយតំឡើងសម្រាប់គ្រឿងបរិក្ខារផ្ទះ។',
-            },
+            { icon: Smartphone, badge: 'វាយតម្លៃខ្ពស់', title: 'ទិញ-លក់ & ប្តូរស៊េរី', desc: 'ទទួលទិញ លក់ និងប្តូរស៊េរីទូរស័ព្ទថ្មី-មួយទឹក ម៉ាស៊ីនស្អាត តម្លៃសមរម្យ។' },
+            { icon: Home, badge: 'ស្តុកច្រើនជម្រើស', title: 'គ្រឿងបរិក្ខារផ្ទះ', desc: 'ផ្ទះបាយ ត្រជាក់ & ខ្យល់ សម្អាត ទូទឹកកក និងបរិក្ខារទំនើបៗពេញផ្ទះ។' },
+            { icon: CreditCard, badge: 'អនុម័តរហ័ស', title: 'សេវាបង់រំលស់', desc: 'ឯកសារងាយស្រួល ការប្រាក់ទាប មិនត្រូវការអ្នកធានាស្មុគស្មាញ។' },
+            { icon: Wrench, badge: 'ឆែកម៉ាស៊ីនមិនគិតថ្លៃ', title: 'ជួសជុលគ្រប់ប្រភេទ', desc: 'ប្តូរអេក្រង់ ថ្ម និងដោះស្រាយបញ្ហាម៉ាស៊ីនដោយជាងជំនាញ។' },
+            { icon: ShieldCheck, badge: 'អាចឆែកធានាបាន', title: 'ធានាច្បាស់លាស់ & វិក្កយបត្រ', desc: 'មានវិក្កយបត្រត្រឹមត្រូវ និងកំណត់រយៈពេលធានាច្បាស់លាស់លើប្រព័ន្ធ។' },
+            { icon: Truck, badge: 'តំឡើងដល់ផ្ទះ', title: 'ដឹកជញ្ជូន & តំឡើង', desc: 'ដឹករហ័សទូទាំងរាជធានី-ខេត្ត និងជួយតំឡើងសម្រាប់គ្រឿងបរិក្ខារផ្ទះ។' },
           ].map((srv) => (
-            <div
-              key={srv.title}
-              className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 shadow-xs hover:border-[#d4af37]/60 hover:shadow-md transition flex flex-col justify-between gap-2 sm:gap-3"
-            >
+            <div key={srv.title} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 shadow-xs hover:border-[#d4af37]/60 hover:shadow-md transition flex flex-col justify-between gap-2 sm:gap-3">
               <div className="space-y-2 sm:space-y-3">
                 <div className="flex items-start justify-between gap-1.5 sm:gap-2">
                   <div className="inline-flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl bg-amber-50 text-[#b5891f]">
@@ -1277,36 +1036,16 @@ export default function ShopPage() {
             <Star className="h-3.5 w-3.5 fill-[#d4af37] text-[#d4af37]" />
             <span>4.9 / 5.0 • ផ្កាយ ៥ • ទំនុកចិត្តពីអតិថិជន</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-            មតិអតិថិជនដែលបានទិញនៅហាង
-          </h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">មតិអតិថិជនដែលបានទិញនៅហាង</h2>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
           {[
-            {
-              name: 'សុខា រតនា',
-              bought: 'បានទិញ iPhone មួយទឹក',
-              time: 'ទិញផ្ទាល់នៅហាង',
-              note: 'ទិញ iPhone មួយទឹក ស្អាតដូចថ្មី ថ្មខ្ពស់ ហើយម្ចាស់ហាងណែនាំល្អណាស់។',
-            },
-            {
-              name: 'ចាន់ ដារ៉ា',
-              bought: 'សេវាបង់រំលស់',
-              time: 'អនុម័តរហ័ស',
-              note: 'សេវាបង់រំលស់លឿន ឯកសារងាយស្រួល តម្លៃសមរម្យ និងមានធានាច្បាស់លាស់។',
-            },
-            {
-              name: 'វិចិត្រ សម្បត្តិ',
-              bought: 'គ្រឿងបរិក្ខារផ្ទះ & គ្រឿងបន្លាស់',
-              time: 'ទិញផ្ទាល់នៅហាង',
-              note: 'ទិញគ្រឿងបរិក្ខារផ្ទះ និងគ្រឿងបន្លាស់នៅទីនេះ គុណភាពល្អ ទំនុកចិត្តខ្ពស់។',
-            },
+            { name: 'សុខា រតនា', bought: 'បានទិញ iPhone មួយទឹក', time: 'ទិញផ្ទាល់នៅហាង', note: 'ទិញ iPhone មួយទឹក ស្អាតដូចថ្មី ថ្មខ្ពស់ ហើយម្ចាស់ហាងណែនាំល្អណាស់។' },
+            { name: 'ចាន់ ដារ៉ា', bought: 'សេវាបង់រំលស់', time: 'អនុម័តរហ័ស', note: 'សេវាបង់រំលស់លឿន ឯកសារងាយស្រួល តម្លៃសមរម្យ និងមានធានាច្បាស់លាស់។' },
+            { name: 'វិចិត្រ សម្បត្តិ', bought: 'គ្រឿងបរិក្ខារផ្ទះ & គ្រឿងបន្លាស់', time: 'ទិញផ្ទាល់នៅហាង', note: 'ទិញគ្រឿងបរិក្ខារផ្ទះ និងគ្រឿងបន្លាស់នៅទីនេះ គុណភាពល្អ ទំនុកចិត្តខ្ពស់។' },
           ].map((rev) => (
-            <div
-              key={rev.name}
-              className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-4 hover:border-[#d4af37]/60 hover:shadow-md transition"
-            >
+            <div key={rev.name} className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-4 hover:border-[#d4af37]/60 hover:shadow-md transition">
               <div className="space-y-2 sm:space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
                   <div className="flex items-center gap-0.5 text-[#d4af37]">
@@ -1319,11 +1058,9 @@ export default function ShopPage() {
                     <span>អតិថិជនពិត</span>
                   </span>
                 </div>
-
                 <p className="text-[11px] sm:text-xs font-semibold text-[#9a7216] leading-snug">{rev.bought}</p>
                 <p className="text-[11px] sm:text-xs leading-relaxed text-slate-600">“{rev.note}”</p>
               </div>
-
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 pt-2 sm:pt-3 border-t border-slate-100 text-[11px] sm:text-xs">
                 <div className="flex items-center gap-1 sm:gap-1.5 font-bold text-slate-900">
                   <MessageCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#b5891f] shrink-0" />
@@ -1336,24 +1073,18 @@ export default function ShopPage() {
         </div>
       </section>
 
-      {/* Footer (Single-Row Bar Style) */}
-      <footer id="contact" className="border-t border-slate-200 bg-white px-4 py-6 text-xs text-slate-600">
+      {/* Footer with Google Maps Link */}
+      <footer id="contact" className="border-t border-slate-200 bg-white px-4 py-6 pb-20 sm:pb-6 text-xs text-slate-600">
         <div className="mx-auto max-w-6xl space-y-4">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            {/* Left: Brand */}
             <a href="#" className="flex items-center gap-3 shrink-0">
-              <img
-                src="/logo.jpg"
-                alt="HM Phone Shop"
-                className="h-10 w-10 rounded-full border-2 border-[#d4af37] object-cover"
-              />
+              <img src="/logo.jpg" alt="HM Phone Shop" className="h-10 w-10 rounded-full border-2 border-[#d4af37] object-cover" />
               <div className="leading-tight">
                 <p className="text-sm font-bold text-slate-900">ហាង ហ៊ា ម៉ៅ</p>
                 <p className="text-[11px] font-medium text-[#a37c18]">HM Phone Shop</p>
               </div>
             </a>
 
-            {/* Right: Telegram & Call */}
             <div className="flex items-center gap-2 shrink-0">
               <a
                 href={`https://t.me/${TELEGRAM_USERNAME}`}
@@ -1375,17 +1106,196 @@ export default function ShopPage() {
           </div>
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-[#b5891f]" />
-              <span>ភ្នំពេញ</span>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <a
+                href={SHOP_MAP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-[#9a7216] hover:underline"
+              >
+                <MapPin className="h-3.5 w-3.5 text-[#b5891f]" />
+                <span>មើលទីតាំង Google Maps</span>
+              </a>
               <span>•</span>
-              <Clock className="h-3.5 w-3.5 text-[#b5891f]" />
-              <span>08:00 ព្រឹក – 08:00 យប់</span>
-            </span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5 text-[#b5891f]" />
+                <span>08:00 ព្រឹក – 08:00 យប់</span>
+              </span>
+            </div>
             <p>© 2026 HM Phone Shop. All rights reserved.</p>
           </div>
         </div>
       </footer>
+
+      {/* Floating Telegram & Call Buttons */}
+      <div className="fixed bottom-4 right-4 z-40 flex flex-col gap-2.5">
+        <a
+          href={`tel:${SHOP_PHONE}`}
+          aria-label="ខលមកហាង"
+          className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-slate-900 text-[#f0cf65] shadow-lg ring-2 ring-white hover:scale-105 transition"
+        >
+          <Phone className="h-5 w-5" />
+        </a>
+        <a
+          href={`https://t.me/${TELEGRAM_USERNAME}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="ឆាត Telegram"
+          className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#229ED9] text-white shadow-lg ring-2 ring-white hover:scale-105 transition"
+        >
+          <Send className="h-5 w-5" />
+        </a>
+      </div>
+
+      {/* Product Detail Modal */}
+      {selectedItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4"
+          onClick={() => setSelectedItem(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold text-[#9a7216]">
+                  {selectedItem.type === 'phone'
+                    ? 'ព័ត៌មានលម្អិតទូរស័ព្ទ'
+                    : selectedItem.isAppliance
+                    ? 'គ្រឿងបរិក្ខារផ្ទះ'
+                    : 'គ្រឿងបន្លាស់'}
+                </p>
+                <h3 className="text-lg font-bold text-slate-900 mt-0.5">
+                  {selectedItem.type === 'phone'
+                    ? formatPhoneTitle(selectedItem.data.models)
+                    : selectedItem.data.name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                aria-label="បិទ"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="h-56 sm:h-64 w-full rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center p-4">
+              {selectedItem.type === 'phone' ? (
+                selectedItem.data.image_url || selectedItem.data.models?.image_url ? (
+                  <img
+                    src={selectedItem.data.image_url || selectedItem.data.models?.image_url || ''}
+                    alt={formatPhoneTitle(selectedItem.data.models)}
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <Smartphone className="h-16 w-16 text-slate-300" />
+                )
+              ) : selectedItem.data.image_url ? (
+                <img
+                  src={selectedItem.data.image_url}
+                  alt={selectedItem.data.name}
+                  className="h-full w-full object-contain"
+                />
+              ) : selectedItem.isAppliance ? (
+                <Home className="h-16 w-16 text-slate-300" />
+              ) : (
+                <Headphones className="h-16 w-16 text-slate-300" />
+              )}
+            </div>
+
+            <div className="flex items-baseline justify-between">
+              <p className="text-3xl font-extrabold text-slate-900">
+                ${Number(selectedItem.data.sell_price || 0).toLocaleString()}
+              </p>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>
+                  {selectedItem.type === 'phone'
+                    ? 'មានស្តុក'
+                    : `សល់ ${selectedItem.data.qty_in_stock}`}
+                </span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              {selectedItem.type === 'phone' ? (
+                <>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <span className="text-slate-500">ទំហំផ្ទុក</span>
+                    <p className="font-bold text-slate-900 mt-0.5">{selectedItem.data.storage || '-'}</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <span className="text-slate-500">ពណ៌</span>
+                    <p className="font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
+                      <span
+                        className="h-3 w-3 rounded-full border border-slate-300"
+                        style={{ backgroundColor: getColorHex(selectedItem.data.color) }}
+                      />
+                      <span>{selectedItem.data.color || '-'}</span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <span className="text-slate-500">ស្ថានភាព</span>
+                    <p className="font-bold text-slate-900 mt-0.5">{selectedItem.data.condition || '-'}</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <span className="text-slate-500">សុខភាពថ្ម</span>
+                    <p className="font-bold text-emerald-700 mt-0.5">
+                      {selectedItem.data.battery_health ? `${selectedItem.data.battery_health}%` : 'សុទ្ធ / ថ្មី'}
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <span className="text-slate-500">ប្រភេទ</span>
+                    <p className="font-bold text-slate-900 mt-0.5">{selectedItem.data.category || '-'}</p>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <span className="text-slate-500">ពណ៌</span>
+                    <p className="font-bold text-slate-900 mt-0.5">{selectedItem.data.color || '-'}</p>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-[#8c6612] flex items-start gap-2">
+              <Gift className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                {selectedItem.type === 'phone'
+                  ? 'ថែមស្រោម + ហ្វីលការពារ + ធានាច្បាស់លាស់ពីហាង។ អាចស្នើបង់រំលស់រហ័សបាន។'
+                  : 'ធានាគុណភាពច្បាស់លាស់ មានវិក្កយបត្រត្រឹមត្រូវ និងសេវាដឹកជញ្ជូនរហ័ស។'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <a
+                href={`tel:${SHOP_PHONE}`}
+                className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white py-3 text-xs sm:text-sm font-semibold text-slate-900 hover:bg-slate-50 transition"
+              >
+                <Phone className="h-4 w-4 text-[#b5891f]" />
+                <span>ខលសួរ</span>
+              </a>
+              <a
+                href={buildTelegramOrderUrl(
+                  selectedItem.type === 'phone'
+                    ? `សួស្តីហាង ហ៊ា ម៉ៅ! ខ្ញុំចាប់អារម្មណ៍ ${formatPhoneTitle(selectedItem.data.models)} (${selectedItem.data.storage}, ${selectedItem.data.color}) តម្លៃ $${Number(selectedItem.data.sell_price).toLocaleString()}`
+                    : `សួស្តីហាង ហ៊ា ម៉ៅ! ខ្ញុំចង់ទិញ ${selectedItem.data.name} តម្លៃ $${Number(selectedItem.data.sell_price).toLocaleString()}`
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-slate-900 py-3 text-xs sm:text-sm font-semibold text-white hover:bg-[#b5891f] transition"
+              >
+                <Send className="h-4 w-4" />
+                <span>កុម្ម៉ង់ Telegram</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

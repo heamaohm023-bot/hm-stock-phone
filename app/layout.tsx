@@ -191,6 +191,22 @@ export default function RootLayout({
 
   return (
     <html lang="km" className={kantumruy.variable}>
+      <head>
+        <title>ហាង ហ៊ា ម៉ៅ | HM Phone Shop</title>
+        <meta
+          name="description"
+          content="មជ្ឈមណ្ឌលទូរស័ព្ទដៃ គ្រឿងបរិក្ខារផ្ទះទំនើប និងគ្រឿងបន្លាស់សុទ្ធ។ ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។"
+        />
+        <link rel="icon" href="/logo.jpg" />
+        <link rel="apple-touch-icon" href="/logo.jpg" />
+        <meta property="og:title" content="ហាង ហ៊ា ម៉ៅ - HM Phone Shop" />
+        <meta
+          property="og:description"
+          content="លក់ទូរស័ព្ទគ្រប់ប្រភេទ គ្រឿងបរិក្ខារផ្ទះទំនើប និងគ្រឿងបន្លាស់សុទ្ធ នៅភ្នំពេញ។"
+        />
+        <meta property="og:image" content="/logo.jpg" />
+        <meta property="og:type" content="website" />
+      </head>
       <body className={`${kantumruy.className} bg-[#f4f6f9] text-slate-900 antialiased overflow-x-hidden`}>
         {checkingAuth && !isPublicRoute ? (
           <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9]">
