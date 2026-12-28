@@ -1244,25 +1244,6 @@ export default function ShopPage() {
             </div>
           ))}
         </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          <a
-            href={`https://t.me/${TELEGRAM_USERNAME}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
-          >
-            <Send className="h-3.5 w-3.5 text-[#f0cf65]" />
-            <span>មើលរូបភាព & វីដេអូប្រគល់ទំនិញនៅ Telegram</span>
-          </a>
-          <a
-            href={`tel:${SHOP_PHONE}`}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-800 hover:border-[#d4af37] hover:text-[#9a7216] transition"
-          >
-            <Phone className="h-3.5 w-3.5 text-[#b5891f]" />
-            <span>សាកសួរតម្លៃ / បង់រំលស់</span>
-          </a>
-        </div>
       </section>
 
       {/* Footer (Single-Row Bar Style) */}
@@ -1281,14 +1262,6 @@ export default function ShopPage() {
                 <p className="text-[11px] font-medium text-[#a37c18]">HM Phone Shop</p>
               </div>
             </a>
-
-            {/* Center: Links */}
-            <nav className="flex flex-wrap items-center justify-center gap-6 text-xs sm:text-sm font-medium text-slate-600">
-              <a href="#catalog" className="hover:text-slate-950 transition">ស្តុកទំនិញ</a>
-              <a href="#services" className="hover:text-slate-950 transition">សេវាកម្ម</a>
-              <a href="#reviews" className="hover:text-slate-950 transition">មតិអតិថិជន</a>
-              <a href="#contact" className="hover:text-slate-950 transition">ទាក់ទង</a>
-            </nav>
 
             {/* Right: Telegram & Call */}
             <div className="flex items-center gap-2 shrink-0">
