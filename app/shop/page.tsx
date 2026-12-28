@@ -1,5 +1,4 @@
-'use client';
-
+cat << 'EOF' > app/shop/page.tsx
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
@@ -15,6 +14,9 @@ import {
   Phone,
   Send,
   Sparkles,
+  BatteryCharging,
+  CheckCircle2,
+  ArrowUpRight,
 } from 'lucide-react';
 
 interface PhoneUnit {
@@ -52,6 +54,7 @@ export default function ShopPage() {
   const [accessories, setAccessories] = useState<AccessoryUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'phones' | 'accessories'>('phones');
+  const [selectedBrand, setSelectedBrand] = useState<string>('ទាំងអស់');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -70,10 +73,22 @@ export default function ShopPage() {
     fetchCatalog();
   }, []);
 
+  const brands = useMemo(() => {
+    const set = new Set<string>();
+    phones.forEach((p) => {
+      if (p.models?.brand) set.add(p.models.brand);
+    });
+    return ['ទាំងអស់', ...Array.from(set)];
+  }, [phones]);
+
   const filteredPhones = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return phones;
     return phones.filter((p) => {
+      const brandMatch =
+        selectedBrand === 'ទាំងអស់' ||
+        (p.models?.brand || '').toLowerCase() === selectedBrand.toLowerCase();
+      if (!brandMatch) return false;
+      if (!q) return true;
       const name = p.models ? `${p.models.brand} ${p.models.name}`.toLowerCase() : '';
       return (
         name.includes(q) ||
@@ -81,7 +96,7 @@ export default function ShopPage() {
         (p.color || '').toLowerCase().includes(q)
       );
     });
-  }, [phones, searchQuery]);
+  }, [phones, searchQuery, selectedBrand]);
 
   const filteredAccessories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -95,48 +110,72 @@ export default function ShopPage() {
   }, [accessories, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-[#070d18] text-slate-100">
-      <header className="sticky top-0 z-40 border-b border-[#d4af37]/20 bg-[#0b1322]/90 backdrop-blur-md">
+    <div className="min-h-screen bg-[#060b14] text-slate-100 selection:bg-[#d4af37] selection:text-[#0b1322]">
+      {/* Sticky Glass Header */}
+      <header className="sticky top-0 z-40 border-b border-[#d4af37]/15 bg-[#060b14]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.jpg"
-              alt="HM Phone Shop"
-              className="h-10 w-10 rounded-full border border-[#d4af37]/60 object-cover"
-            />
+            <div className="relative">
+              <div className="absolute -inset-0.5 rounded-full bg-gradient-to-tr from-[#d4af37] to-[#fceabb] opacity-50 blur-xs" />
+              <img
+                src="/logo.jpg"
+                alt="HM Phone Shop"
+                className="relative h-10 w-10 rounded-full border border-[#d4af37]/70 object-cover bg-[#0b1322]"
+              />
+            </div>
             <div>
-              <h1 className="text-sm sm:text-base font-bold text-[#fceabb]">
+              <h1 className="text-sm sm:text-base font-bold bg-gradient-to-r from-[#fceabb] via-[#d4af37] to-[#fceabb] bg-clip-text text-transparent">
                 ហាង ហ៊ា ម៉ៅ
               </h1>
-              <p className="text-[11px] text-[#d4af37]">HM Phone Shop</p>
+              <p className="text-[11px] tracking-wider text-slate-400">HM Phone Shop</p>
             </div>
           </div>
-          <a
-            href={`tel:${SHOP_PHONE}`}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#d4af37] px-4 py-2 text-xs font-bold text-[#0b1322] hover:bg-[#f0cf65] transition"
-          >
-            <Phone className="h-3.5 w-3.5" />
-            <span>{SHOP_PHONE}</span>
-          </a>
+
+          <div className="flex items-center gap-2">
+            <a
+              href={`https://t.me/${TELEGRAM_USERNAME}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#d4af37]/30 bg-[#0b1322]/90 px-4 py-2 text-xs font-semibold text-[#fceabb] hover:border-[#d4af37] transition"
+            >
+              <Send className="h-3.5 w-3.5 text-[#d4af37]" />
+              <span>Telegram</span>
+            </a>
+            <a
+              href={`tel:${SHOP_PHONE}`}
+              className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#d4af37] to-[#f0cf65] px-4 py-2 text-xs font-bold text-[#0b1322] shadow-lg shadow-[#d4af37]/20 hover:brightness-110 transition"
+            >
+              <Phone className="h-3.5 w-3.5" />
+              <span>{SHOP_PHONE}</span>
+            </a>
+          </div>
         </div>
       </header>
 
-      <section className="relative overflow-hidden border-b border-[#d4af37]/15 bg-gradient-to-b from-[#0b1322] to-[#070d18] px-4 py-14 sm:py-20">
-        <div className="mx-auto max-w-6xl text-center space-y-5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#d4af37]/40 bg-[#d4af37]/10 px-4 py-1 text-xs font-medium text-[#fceabb]">
+      {/* Luxury Hero Section */}
+      <section className="relative overflow-hidden border-b border-slate-800/70 px-4 py-16 sm:py-24">
+        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-80 w-[640px] rounded-full bg-[#d4af37]/15 blur-[120px]" />
+        <div className="relative mx-auto max-w-4xl text-center space-y-6">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10 px-4 py-1.5 text-xs font-medium text-[#fceabb] backdrop-blur-sm">
             <Sparkles className="h-3.5 w-3.5 text-[#d4af37]" />
             <span>ទំនុកចិត្ត គុណភាព និងតម្លៃសមរម្យ</span>
           </div>
-          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
-            ទិញ-លក់ ប្តូរស៊េរី <span className="text-[#d4af37]">ទូរស័ព្ទ & គ្រឿងបន្លាស់</span>
+
+          <h2 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-white">
+            ទិញ-លក់ ប្តូរស៊េរី{' '}
+            <span className="bg-gradient-to-r from-[#fceabb] via-[#d4af37] to-[#f0cf65] bg-clip-text text-transparent">
+              ទូរស័ព្ទ & គ្រឿងបន្លាស់
+            </span>
           </h2>
-          <p className="mx-auto max-w-2xl text-sm sm:text-base text-slate-300">
+
+          <p className="mx-auto max-w-2xl text-sm sm:text-base leading-relaxed text-slate-300">
             មានលក់ទូរស័ព្ទមួយទឹក និងថ្មី ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
           </p>
+
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <a
               href="#catalog"
-              className="rounded-xl bg-[#d4af37] px-6 py-3 text-sm font-bold text-[#0b1322] hover:bg-[#f0cf65] transition shadow-lg shadow-[#d4af37]/10"
+              className="rounded-xl bg-gradient-to-r from-[#d4af37] to-[#f0cf65] px-7 py-3.5 text-sm font-bold text-[#0b1322] shadow-xl shadow-[#d4af37]/20 hover:brightness-110 transition"
             >
               មើលស្តុកទំនិញ
             </a>
@@ -144,7 +183,7 @@ export default function ShopPage() {
               href={`https://t.me/${TELEGRAM_USERNAME}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#d4af37]/40 bg-[#0b1322] px-6 py-3 text-sm font-bold text-[#fceabb] hover:bg-slate-800 transition"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0b1322]/80 px-7 py-3.5 text-sm font-bold text-white hover:border-[#d4af37]/60 hover:text-[#fceabb] transition"
             >
               <Send className="h-4 w-4 text-[#d4af37]" />
               <span>ទាក់ទង Telegram</span>
@@ -153,7 +192,8 @@ export default function ShopPage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-10">
+      {/* Services Strip */}
+      <section className="mx-auto max-w-6xl px-4 -mt-6 relative z-10">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
             { icon: Smartphone, title: 'ទិញ-លក់ & ប្តូរស៊េរី', desc: 'វាយតម្លៃខ្ពស់ ទូរស័ព្ទស្អាត' },
@@ -163,69 +203,93 @@ export default function ShopPage() {
           ].map((srv) => (
             <div
               key={srv.title}
-              className="rounded-2xl border border-slate-800 bg-[#0b1322] p-4 sm:p-5 space-y-2"
+              className="group rounded-2xl border border-slate-800/90 bg-[#0b1322]/90 p-4 sm:p-5 backdrop-blur-md hover:border-[#d4af37]/40 transition"
             >
-              <srv.icon className="h-6 w-6 text-[#d4af37]" />
+              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#d4af37]/10 border border-[#d4af37]/20 group-hover:bg-[#d4af37]/20 transition">
+                <srv.icon className="h-5 w-5 text-[#d4af37]" />
+              </div>
               <h3 className="text-sm font-bold text-white">{srv.title}</h3>
-              <p className="text-xs text-slate-400">{srv.desc}</p>
+              <p className="mt-1 text-xs text-slate-400">{srv.desc}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section id="catalog" className="mx-auto max-w-6xl px-4 py-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="inline-flex rounded-xl border border-slate-800 bg-[#0b1322] p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('phones')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
-                activeTab === 'phones'
-                  ? 'bg-[#d4af37] text-[#0b1322]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Smartphone className="h-4 w-4" />
-              <span>ទូរស័ព្ទ ({phones.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('accessories')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
-                activeTab === 'accessories'
-                  ? 'bg-[#d4af37] text-[#0b1322]'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              <Headphones className="h-4 w-4" />
-              <span>គ្រឿងបន្លាស់ ({accessories.length})</span>
-            </button>
+      {/* Product Catalog */}
+      <section id="catalog" className="mx-auto max-w-6xl px-4 py-14 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex rounded-xl border border-slate-800 bg-[#0b1322] p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab('phones')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                  activeTab === 'phones'
+                    ? 'bg-gradient-to-r from-[#d4af37] to-[#f0cf65] text-[#0b1322] shadow-md'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Smartphone className="h-4 w-4" />
+                <span>ទូរស័ព្ទ ({phones.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('accessories')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                  activeTab === 'accessories'
+                    ? 'bg-gradient-to-r from-[#d4af37] to-[#f0cf65] text-[#0b1322] shadow-md'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Headphones className="h-4 w-4" />
+                <span>គ្រឿងបន្លាស់ ({accessories.length})</span>
+              </button>
+            </div>
+
+            {activeTab === 'phones' && brands.length > 2 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {brands.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => setSelectedBrand(b)}
+                    className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold border transition ${
+                      selectedBrand === b
+                        ? 'border-[#d4af37] bg-[#d4af37]/15 text-[#fceabb]'
+                        : 'border-slate-800 bg-[#0b1322] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full md:w-72">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ស្វែងរកម៉ូដែល ពណ៌ ឬគ្រឿងបន្លាស់..."
-              className="w-full rounded-xl border border-slate-800 bg-[#0b1322] pl-10 pr-4 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#d4af37] focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-[#0b1322] pl-10 pr-4 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#d4af37] focus:outline-none transition"
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-sm">
+          <div className="flex items-center justify-center py-24 text-slate-400 gap-2 text-sm">
             <RefreshCw className="h-4 w-4 animate-spin text-[#d4af37]" />
             <span>កំពុងទាញទិន្នន័យស្តុក...</span>
           </div>
         ) : activeTab === 'phones' ? (
           filteredPhones.length === 0 ? (
-            <p className="py-16 text-center text-sm text-slate-400">
+            <div className="rounded-2xl border border-slate-800 bg-[#0b1322] py-16 text-center text-sm text-slate-400">
               មិនទាន់មានទូរស័ព្ទត្រូវនឹងការស្វែងរកទេ
-            </p>
+            </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredPhones.map((phone) => {
                 const title = phone.models
                   ? `${phone.models.brand} ${phone.models.name}`
@@ -235,29 +299,56 @@ export default function ShopPage() {
                 return (
                   <div
                     key={phone.id}
-                    className="rounded-2xl border border-slate-800 bg-[#0b1322] p-4 flex flex-col justify-between gap-4 hover:border-[#d4af37]/50 transition"
+                    className="group rounded-3xl border border-slate-800/90 bg-[#0b1322] p-4 flex flex-col justify-between gap-4 hover:border-[#d4af37]/60 hover:-translate-y-1 transition-all duration-300 shadow-lg"
                   >
-                    <div className="space-y-3">
-                      <div className="h-48 w-full rounded-xl bg-[#070d18] flex items-center justify-center overflow-hidden p-2">
+                    <div className="space-y-4">
+                      {/* Clean White Image Showcase */}
+                      <div className="relative h-56 w-full rounded-2xl bg-white flex items-center justify-center overflow-hidden p-4 shadow-inner">
+                        <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>មានក្នុងស្តុក</span>
+                        </span>
                         {img ? (
                           <img
                             src={img}
                             alt={title}
-                            className="h-full w-full object-contain"
+                            className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"
                           />
                         ) : (
-                          <Smartphone className="h-12 w-12 text-slate-700" />
+                          <Smartphone className="h-14 w-14 text-slate-300" />
                         )}
                       </div>
-                      <div className="space-y-1">
-                        <h3 className="font-bold text-white text-base truncate">{title}</h3>
-                        <p className="text-xs text-slate-400">
-                          {phone.storage} • {phone.color || '-'}
-                          {phone.battery_health ? ` • ថ្ម ${phone.battery_health}%` : ''}
-                        </p>
-                        <p className="text-xl font-extrabold text-[#d4af37] pt-1">
-                          ${Number(phone.sell_price || 0).toLocaleString()}
-                        </p>
+
+                      <div className="space-y-2.5 px-1">
+                        <h3 className="font-bold text-white text-base leading-snug line-clamp-1">
+                          {title}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {phone.storage && (
+                            <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200">
+                              {phone.storage}
+                            </span>
+                          )}
+                          {phone.color && (
+                            <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200">
+                              {phone.color}
+                            </span>
+                          )}
+                          {phone.battery_health && (
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
+                              <BatteryCharging className="h-3 w-3" />
+                              {phone.battery_health}%
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="pt-1 flex items-baseline justify-between">
+                          <p className="text-2xl font-extrabold bg-gradient-to-r from-[#fceabb] to-[#d4af37] bg-clip-text text-transparent">
+                            ${Number(phone.sell_price || 0).toLocaleString()}
+                          </p>
+                          <span className="text-[11px] text-slate-400">មានធានាពីហាង</span>
+                        </div>
                       </div>
                     </div>
 
@@ -265,10 +356,11 @@ export default function ShopPage() {
                       href={buildTelegramOrderUrl(orderMsg)}
                       target="_blank"
                       rel="noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#d4af37] py-2.5 text-xs font-bold text-[#0b1322] hover:bg-[#f0cf65] transition"
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#d4af37] to-[#f0cf65] py-3 text-xs font-bold text-[#0b1322] shadow-md shadow-[#d4af37]/15 hover:brightness-110 transition"
                     >
                       <Send className="h-3.5 w-3.5" />
                       <span>កុម្ម៉ង់តាម Telegram</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
                     </a>
                   </div>
                 );
@@ -276,9 +368,9 @@ export default function ShopPage() {
             </div>
           )
         ) : filteredAccessories.length === 0 ? (
-          <p className="py-16 text-center text-sm text-slate-400">
+          <div className="rounded-2xl border border-slate-800 bg-[#0b1322] py-16 text-center text-sm text-slate-400">
             មិនទាន់មានគ្រឿងបន្លាស់ត្រូវនឹងការស្វែងរកទេ
-          </p>
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {filteredAccessories.map((acc) => {
@@ -286,31 +378,31 @@ export default function ShopPage() {
               return (
                 <div
                   key={acc.id}
-                  className="rounded-2xl border border-slate-800 bg-[#0b1322] p-4 flex flex-col justify-between gap-3 hover:border-[#d4af37]/50 transition"
+                  className="group rounded-2xl border border-slate-800 bg-[#0b1322] p-3.5 flex flex-col justify-between gap-3 hover:border-[#d4af37]/60 hover:-translate-y-0.5 transition-all"
                 >
-                  <div className="space-y-2.5">
-                    <div className="h-36 w-full rounded-xl bg-[#070d18] flex items-center justify-center overflow-hidden p-2">
+                  <div className="space-y-3">
+                    <div className="h-40 w-full rounded-xl bg-white flex items-center justify-center overflow-hidden p-3">
                       {acc.image_url ? (
                         <img
                           src={acc.image_url}
                           alt={acc.name}
-                          className="h-full w-full object-contain"
+                          className="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
-                        <Headphones className="h-10 w-10 text-slate-700" />
+                        <Headphones className="h-10 w-10 text-slate-300" />
                       )}
                     </div>
-                    <div>
+                    <div className="px-0.5">
                       <h3 className="font-bold text-white text-sm truncate">{acc.name}</h3>
-                      <p className="text-[11px] text-slate-400 truncate">
+                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
                         {acc.category}
                         {acc.color ? ` • ${acc.color}` : ''}
                       </p>
-                      <div className="flex items-center justify-between pt-2">
-                        <p className="text-lg font-extrabold text-[#d4af37]">
+                      <div className="flex items-center justify-between pt-2.5">
+                        <p className="text-lg font-extrabold text-[#f0cf65]">
                           ${Number(acc.sell_price || 0).toLocaleString()}
                         </p>
-                        <span className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                        <span className="rounded-md bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
                           សល់ {acc.qty_in_stock}
                         </span>
                       </div>
@@ -321,7 +413,7 @@ export default function ShopPage() {
                     href={buildTelegramOrderUrl(orderMsg)}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#d4af37]/50 bg-[#070d18] py-2 text-xs font-bold text-[#fceabb] hover:bg-[#d4af37] hover:text-[#0b1322] transition"
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#d4af37]/40 bg-[#060b14] py-2.5 text-xs font-bold text-[#fceabb] hover:bg-[#d4af37] hover:text-[#0b1322] transition"
                   >
                     <Send className="h-3.5 w-3.5" />
                     <span>កុម្ម៉ង់ទិញ</span>
@@ -333,7 +425,8 @@ export default function ShopPage() {
         )}
       </section>
 
-      <footer className="mt-14 border-t border-slate-800 bg-[#0b1322] px-4 py-10">
+      {/* Footer */}
+      <footer className="mt-8 border-t border-slate-800/80 bg-[#0b1322]/90 px-4 py-10">
         <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div className="space-y-1">
             <p className="font-bold text-[#fceabb]">ហាង ហ៊ា ម៉ៅ (HM Phone Shop)</p>
@@ -350,3 +443,4 @@ export default function ShopPage() {
     </div>
   );
 }
+EOF
