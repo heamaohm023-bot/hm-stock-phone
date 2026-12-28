@@ -32,12 +32,18 @@ function getCambodiaTodayRange() {
 
 export async function GET(req: Request) {
   try {
-    const auth = await requireAdminAuth(req);
-    if (!auth.ok) {
-      return NextResponse.json(
-        { error: auth.error },
-        { status: auth.status }
-      );
+    const authHeader = req.headers.get('authorization');
+    const cronSecret = process.env.CRON_SECRET;
+    const isCronCall = Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+
+    if (!isCronCall) {
+      const auth = await requireAdminAuth(req);
+      if (!auth.ok) {
+        return NextResponse.json(
+          { error: auth.error },
+          { status: auth.status }
+        );
+      }
     }
 
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
