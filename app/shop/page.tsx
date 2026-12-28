@@ -659,42 +659,42 @@ export default function ShopPage() {
       {/* Catalog with 3 Tabs */}
       <section id="catalog" className="mx-auto max-w-6xl px-4 py-6 space-y-4">
         {/* Main Tab Bar + Search */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl bg-white border border-slate-200 p-3 shadow-xs">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 rounded-2xl bg-white border border-slate-200 p-2.5 sm:p-3 shadow-xs">
+          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab('phones')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold transition ${
                 activeTab === 'phones'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <Smartphone className="h-4 w-4" />
+              <Smartphone className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
               <span>ទូរស័ព្ទ ({phones.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('appliances')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold transition ${
                 activeTab === 'appliances'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <Home className="h-4 w-4" />
+              <Home className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
               <span>គ្រឿងបរិក្ខារផ្ទះ ({homeAppliances.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('accessories')}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold transition ${
+              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 sm:gap-1.5 rounded-xl px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold transition ${
                 activeTab === 'accessories'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <Headphones className="h-4 w-4" />
+              <Headphones className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
               <span>គ្រឿងបន្លាស់ ({phoneAccessories.length})</span>
             </button>
           </div>
