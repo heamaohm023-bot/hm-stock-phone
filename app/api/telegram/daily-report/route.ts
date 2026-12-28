@@ -76,6 +76,7 @@ export async function GET(req: Request) {
     let cashTotal = 0;
     let abaTotal = 0;
     let installmentTotal = 0;
+    let otherTotal = 0;
 
     for (const s of todaySales) {
       const amt = Number(s.total_amount || 0);
@@ -84,6 +85,7 @@ export async function GET(req: Request) {
       if (s.payment_method === 'cash') cashTotal += amt;
       else if (s.payment_method === 'aba') abaTotal += amt;
       else if (s.payment_method === 'installment') installmentTotal += amt;
+      else otherTotal += amt;
     }
 
     // 2. ទាញចំនួនគ្រឿងដែលលក់បាន និងគណនាចំណេញប៉ាន់ស្មាន
@@ -93,25 +95,43 @@ export async function GET(req: Request) {
     if (saleIds.length > 0) {
       const { data: saleItems } = await supabase
         .from('sale_items')
-        .select('sell_price, phone_units(cost_price)')
+        .select('qty, sell_price, phone_units(cost_price), accessories(cost_price)')
         .in('sale_id', saleIds);
 
       if (saleItems) {
-        unitsSold = saleItems.length;
         for (const item of saleItems) {
-          const unit = item.phone_units as { cost_price?: number } | null;
-          totalCostSold += Number(unit?.cost_price || 0);
+          const row = item as {
+            qty?: number | null;
+            phone_units?: { cost_price?: number } | null;
+            accessories?: { cost_price?: number } | null;
+          };
+          const qty = Math.max(1, Number(row.qty || 1));
+          unitsSold += qty;
+
+          const phoneCost = Number(row.phone_units?.cost_price || 0);
+          const accCost = Number(row.accessories?.cost_price || 0);
+          totalCostSold += (phoneCost || accCost) * qty;
         }
       }
     }
 
     const estimatedProfit = totalRevenue - totalCostSold;
+    const totalKHR = Math.round(totalRevenue * 4100);
 
-    // 3. ទាញចំនួនស្តុកដែលនៅសល់ (in_stock)
-    const { count: remainingStock } = await supabase
+    // 3. ទាញចំនួនស្តុកដែលនៅសល់
+    const { count: remainingPhones } = await supabase
       .from('phone_units')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'in_stock');
+
+    const { data: accRows } = await supabase
+      .from('accessories')
+      .select('quantity');
+
+    const remainingAccessoriesQty = (accRows ?? []).reduce(
+      (sum, r) => sum + Number((r as { quantity?: number }).quantity || 0),
+      0
+    );
 
     // 4. រៀបចំសាររបាយការណ៍
     const messageLines = [
@@ -120,8 +140,8 @@ export async function GET(req: Request) {
       `📅 ថ្ងៃទី: <b>${dateLabel}</b>`,
       `━━━━━━━━━━━━━━`,
       `🧾 វិក្កយបត្រសរុប: <b>${todaySales.length}</b>`,
-      `📱 ចំនួនគ្រឿងលក់បាន: <b>${unitsSold} គ្រឿង</b>`,
-      `💰 ចំណូលសរុប: <b>$${totalRevenue.toLocaleString()}</b>`,
+      `📱 ចំនួនគ្រឿងលក់បាន: <b>${unitsSold} គ្រឿង/ដុំ</b>`,
+      `💰 ចំណូលសរុប: <b>$${totalRevenue.toLocaleString()}</b> (≈ ${totalKHR.toLocaleString()} ៛)`,
       totalDiscount > 0 ? `🔻 បញ្ចុះតម្លៃសរុប: $${totalDiscount.toLocaleString()}` : null,
       totalCostSold > 0
         ? `📈 ចំណេញប៉ាន់ស្មាន: <b>${estimatedProfit >= 0 ? '+' : ''}$${estimatedProfit.toLocaleString()}</b>`
@@ -131,8 +151,10 @@ export async function GET(req: Request) {
       `• សាច់ប្រាក់ (Cash): $${cashTotal.toLocaleString()}`,
       `• ABA / KHQR: $${abaTotal.toLocaleString()}`,
       installmentTotal > 0 ? `• បង់រំលស់: $${installmentTotal.toLocaleString()}` : null,
+      otherTotal > 0 ? `• ផ្សេងៗ: $${otherTotal.toLocaleString()}` : null,
       `━━━━━━━━━━━━━━`,
-      `📦 ស្តុកនៅសល់: <b>${remainingStock ?? 0} គ្រឿង</b>`,
+      `📦 ស្តុកទូរស័ព្ទនៅសល់: <b>${remainingPhones ?? 0} គ្រឿង</b>`,
+      `🎧 ស្តុកគ្រឿងបន្លាស់នៅសល់: <b>${remainingAccessoriesQty} ដុំ</b>`,
     ].filter(Boolean);
 
     const payload: Record<string, unknown> = {
@@ -141,8 +163,9 @@ export async function GET(req: Request) {
       parse_mode: 'HTML',
     };
 
-    if (topicId) {
-      payload.message_thread_id = Number(topicId);
+    const parsedTopicId = topicId ? Number(topicId) : NaN;
+    if (Number.isFinite(parsedTopicId) && parsedTopicId > 0) {
+      payload.message_thread_id = parsedTopicId;
     }
 
     const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -167,7 +190,8 @@ export async function GET(req: Request) {
         unitsSold,
         totalRevenue,
         estimatedProfit,
-        remainingStock: remainingStock ?? 0,
+        remainingStock: remainingPhones ?? 0,
+        remainingAccessoriesQty,
       },
     });
   } catch (err: unknown) {
