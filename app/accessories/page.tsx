@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Image as ImageIcon,
+  Home,
 } from 'lucide-react';
 
 interface Accessory {
@@ -42,6 +43,11 @@ const CATEGORIES = [
   'Power Bank',
   'Speaker / បាស',
   'នាឡិកា / ខ្សែនាឡិកា',
+  'គ្រឿងបរិក្ខារផ្ទះ - ផ្ទះបាយ',
+  'គ្រឿងបរិក្ខារផ្ទះ - ត្រជាក់ & ខ្យល់',
+  'គ្រឿងបរិក្ខារផ្ទះ - សម្អាត & បោកគក់',
+  'គ្រឿងបរិក្ខារផ្ទះ - ទូទឹកកក/ធំៗ',
+  'គ្រឿងបរិក្ខារផ្ទះ - បន្ទប់ទឹក & ភ្លើង',
   'ផ្សេងៗ',
 ];
 
@@ -58,6 +64,10 @@ const BRANDS = [
   'OPPO',
   'vivo',
   'HONOR',
+  'Xiaomi',
+  'Midea',
+  'LG',
+  'Panasonic',
   'ផ្សេងៗ',
 ];
 
@@ -99,6 +109,52 @@ const COLORS = [
   'ផ្សេងៗ (Other)',
 ];
 
+function isHomeApplianceCategory(category?: string, name?: string) {
+  const text = `${category || ''} ${name || ''}`.toLowerCase();
+  return [
+    'គ្រឿងបរិក្ខារ',
+    'បរិក្ខារ',
+    'ផ្ទះបាយ',
+    'ផ្ទះ',
+    'ម៉ាស៊ីន',
+    'កង្ហារ',
+    'ទូរទឹកកក',
+    'ទូទឹកកក',
+    'ទូក្លាសេ',
+    'ឆ្នាំង',
+    'កំសៀវ',
+    'ចង្ក្រាន',
+    'បូមធូលី',
+    'បោកគក់',
+    'ទឹកក្តៅ',
+    'ទូរទស្សន៍',
+    'home',
+    'appliance',
+    'kitchen',
+    'purifier',
+    'air fryer',
+    'rice cooker',
+    'blender',
+    'kettle',
+    'stove',
+    'microwave',
+    'oven',
+    'fan',
+    'cooler',
+    'washer',
+    'dryer',
+    'vacuum',
+    'iron',
+    'steamer',
+    'fridge',
+    'refrigerator',
+    'freezer',
+    'dispenser',
+    'heater',
+    'smart tv',
+  ].some((kw) => text.includes(kw));
+}
+
 async function getStaffAuthHeaders(): Promise<HeadersInit> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -112,8 +168,10 @@ export default function AccessoriesPage() {
   const [items, setItems] = useState<Accessory[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [groupFilter, setGroupFilter] = useState<'all' | 'accessories' | 'appliances'>('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedBrand, setSelectedBrand] = useState('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'qty_asc' | 'price_asc' | 'price_desc'>('newest');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
@@ -164,9 +222,19 @@ export default function AccessoriesPage() {
   const isLowStock = (item: Accessory) =>
     Number(item.quantity || 0) <= Number(item.min_stock ?? 3);
 
+  const appliancesCount = useMemo(
+    () => items.filter((item) => isHomeApplianceCategory(item.category, item.name)).length,
+    [items]
+  );
+  const accessoriesCount = items.length - appliancesCount;
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return items.filter((item) => {
+    const list = items.filter((item) => {
+      const isAppliance = isHomeApplianceCategory(item.category, item.name);
+      if (groupFilter === 'appliances' && !isAppliance) return false;
+      if (groupFilter === 'accessories' && isAppliance) return false;
+
       const matchCat = selectedCategory === 'all' || item.category === selectedCategory;
       const itemBrand = (item.brand || '').trim();
       const itemColor = (item.color || '').trim();
@@ -181,7 +249,18 @@ export default function AccessoriesPage() {
         itemColor.toLowerCase().includes(q);
       return matchCat && matchBrand && matchLow && matchQuery;
     });
-  }, [items, searchQuery, selectedCategory, selectedBrand, lowStockOnly]);
+
+    if (sortBy === 'qty_asc') {
+      return [...list].sort((a, b) => Number(a.quantity || 0) - Number(b.quantity || 0));
+    }
+    if (sortBy === 'price_asc') {
+      return [...list].sort((a, b) => Number(a.sell_price || 0) - Number(b.sell_price || 0));
+    }
+    if (sortBy === 'price_desc') {
+      return [...list].sort((a, b) => Number(b.sell_price || 0) - Number(a.sell_price || 0));
+    }
+    return list;
+  }, [items, searchQuery, groupFilter, selectedCategory, selectedBrand, lowStockOnly, sortBy]);
 
   const totalTypes = items.length;
   const totalQty = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
@@ -194,7 +273,9 @@ export default function AccessoriesPage() {
   function openAddModal() {
     setEditingItem(null);
     setName('');
-    setCategory(CATEGORIES[0]);
+    setCategory(
+      groupFilter === 'appliances' ? 'គ្រឿងបរិក្ខារផ្ទះ - ផ្ទះបាយ' : CATEGORIES[0]
+    );
     setBrand('');
     setColor('');
     setCostPrice('');
@@ -240,7 +321,7 @@ export default function AccessoriesPage() {
 
       const { data } = supabase.storage.from('accessories').getPublicUrl(fileName);
       setImageUrl(data.publicUrl);
-      setMessage({ type: 'success', text: 'Upload រូបភាពគ្រឿងបន្លាស់បានជោគជ័យ!' });
+      setMessage({ type: 'success', text: 'Upload រូបភាពបានជោគជ័យ!' });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'មិនអាច Upload រូបភាពបានទេ';
       setMessage({ type: 'error', text: msg });
@@ -276,7 +357,6 @@ export default function AccessoriesPage() {
         ? await supabase.from('accessories').update(payload).eq('id', editingItem.id)
         : await supabase.from('accessories').insert(payload);
 
-      // Fallback បើ DB មិនទាន់មាន column min_stock
       if (result.error && result.error.message.includes('min_stock')) {
         const { min_stock: _ignored, ...legacyPayload } = payload;
         void _ignored;
@@ -321,7 +401,7 @@ export default function AccessoriesPage() {
             headers: authHeaders,
             body: JSON.stringify({
               event: 'stock_in',
-              title: `${payload.name} (Accessories)`,
+              title: `${payload.name} (${isHomeApplianceCategory(payload.category, payload.name) ? 'Appliances' : 'Accessories'})`,
               color: payload.color || undefined,
               quantity: payload.quantity,
               costPrice: payload.cost_price,
@@ -424,10 +504,10 @@ export default function AccessoriesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">
-            គ្រឿងបន្លាស់ (Accessories)
+            គ្រឿងបន្លាស់ & គ្រឿងបរិក្ខារផ្ទះ
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            គ្រប់គ្រងស្តុកស្រោម កញ្ចក់ការពារ ខ្សែសាក កាស និងគ្រឿងបន្លាស់របស់ ហាង ហ៊ា ម៉ៅ
+            គ្រប់គ្រងស្តុកស្រោម កាស ខ្សែសាក និងគ្រឿងបរិក្ខារផ្ទះរបស់ ហាង ហ៊ា ម៉ៅ
           </p>
         </div>
 
@@ -447,7 +527,7 @@ export default function AccessoriesPage() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shadow-sm"
           >
             <Plus className="h-4 w-4 text-[#d4af37]" />
-            <span>បន្ថែមគ្រឿងបន្លាស់</span>
+            <span>បន្ថែមទំនិញថ្មី</span>
           </button>
         </div>
       </div>
@@ -533,9 +613,48 @@ export default function AccessoriesPage() {
         </div>
       </div>
 
+      {/* Group Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => setGroupFilter('all')}
+          className={`shrink-0 rounded-xl px-4 py-2 text-xs font-semibold transition border ${
+            groupFilter === 'all'
+              ? 'bg-[#0b1322] text-[#fceabb] border-[#0b1322]'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          ទាំងអស់ ({items.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setGroupFilter('accessories')}
+          className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition border ${
+            groupFilter === 'accessories'
+              ? 'bg-[#0b1322] text-[#fceabb] border-[#0b1322]'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Headphones className="h-3.5 w-3.5" />
+          <span>គ្រឿងបន្លាស់ ({accessoriesCount})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setGroupFilter('appliances')}
+          className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition border ${
+            groupFilter === 'appliances'
+              ? 'bg-[#0b1322] text-[#fceabb] border-[#0b1322]'
+              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <Home className="h-3.5 w-3.5" />
+          <span>គ្រឿងបរិក្ខារផ្ទះ ({appliancesCount})</span>
+        </button>
+      </div>
+
       {/* Search & Filters */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div className="relative md:col-span-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="relative sm:col-span-2">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="text"
@@ -571,6 +690,19 @@ export default function AccessoriesPage() {
             </option>
           ))}
         </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) =>
+            setSortBy(e.target.value as 'newest' | 'qty_asc' | 'price_asc' | 'price_desc')
+          }
+          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm shadow-xs focus:border-[#d4af37] focus:outline-none"
+        >
+          <option value="newest">តម្រៀប៖ ថ្មីបំផុត</option>
+          <option value="qty_asc">ស្តុក៖ តិច ទៅ ច្រើន</option>
+          <option value="price_asc">តម្លៃ៖ ទាប ទៅ ខ្ពស់</option>
+          <option value="price_desc">តម្លៃ៖ ខ្ពស់ ទៅ ទាប</option>
+        </select>
       </div>
 
       {/* List Container */}
@@ -579,7 +711,7 @@ export default function AccessoriesPage() {
           <div className="flex items-center gap-2">
             <Headphones className="h-4 w-4 text-[#0b1322] shrink-0" />
             <h2 className="font-bold text-[#0b1322] text-sm">
-              បញ្ជីគ្រឿងបន្លាស់ ({filteredItems.length})
+              បញ្ជីទំនិញ ({filteredItems.length})
             </h2>
           </div>
           {lowStockOnly && (
@@ -595,11 +727,11 @@ export default function AccessoriesPage() {
 
         {loading ? (
           <p className="p-10 text-center text-sm text-slate-400">
-            កំពុងទាញយកទិន្នន័យគ្រឿងបន្លាស់...
+            កំពុងទាញយកទិន្នន័យ...
           </p>
         ) : filteredItems.length === 0 ? (
           <p className="p-10 text-center text-sm text-slate-400">
-            មិនទាន់មានគ្រឿងបន្លាស់នៅក្នុងស្តុកទេ
+            មិនទាន់មានទំនិញត្រូវនឹងការស្វែងរកទេ
           </p>
         ) : (
           <>
@@ -608,6 +740,7 @@ export default function AccessoriesPage() {
               {filteredItems.map((item) => {
                 const showImg = Boolean(item.image_url) && !brokenIds[item.id];
                 const low = isLowStock(item);
+                const isAppliance = isHomeApplianceCategory(item.category, item.name);
                 return (
                   <div key={item.id} className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2.5">
@@ -622,6 +755,8 @@ export default function AccessoriesPage() {
                                 setBrokenIds((prev) => ({ ...prev, [item.id]: true }))
                               }
                             />
+                          ) : isAppliance ? (
+                            <Home className="h-5 w-5 text-slate-300" />
                           ) : (
                             <Headphones className="h-5 w-5 text-slate-300" />
                           )}
@@ -723,6 +858,7 @@ export default function AccessoriesPage() {
                   {filteredItems.map((item) => {
                     const showImg = Boolean(item.image_url) && !brokenIds[item.id];
                     const low = isLowStock(item);
+                    const isAppliance = isHomeApplianceCategory(item.category, item.name);
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/60 transition">
                         <td className="py-3 px-5">
@@ -737,6 +873,8 @@ export default function AccessoriesPage() {
                                     setBrokenIds((prev) => ({ ...prev, [item.id]: true }))
                                   }
                                 />
+                              ) : isAppliance ? (
+                                <Home className="h-4 w-4 text-slate-300" />
                               ) : (
                                 <Headphones className="h-4 w-4 text-slate-300" />
                               )}
@@ -833,7 +971,7 @@ export default function AccessoriesPage() {
           <div className="w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-[#0b1322] text-base">
-                {editingItem ? 'កែប្រែគ្រឿងបន្លាស់' : 'បន្ថែមគ្រឿងបន្លាស់ថ្មី'}
+                {editingItem ? 'កែប្រែទំនិញ' : 'បន្ថែមទំនិញថ្មី'}
               </h3>
               <button
                 type="button"
@@ -853,7 +991,7 @@ export default function AccessoriesPage() {
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="ឧ. ស្រោម iPhone 18 Pro Max"
+                  placeholder="ឧ. ឆ្នាំងបំពងខ្យល់ Xiaomi ឬ ស្រោម iPhone"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                 />
               </div>
@@ -885,7 +1023,7 @@ export default function AccessoriesPage() {
                     list="accessory-brand-list"
                     value={brand}
                     onChange={(e) => setBrand(e.target.value)}
-                    placeholder="ឧ. Apple, Anker..."
+                    placeholder="ឧ. Apple, Xiaomi, Anker..."
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                   />
                   <datalist id="accessory-brand-list">
