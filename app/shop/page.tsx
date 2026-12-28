@@ -62,6 +62,17 @@ const APPLIANCE_SUBCATEGORIES = [
 
 type ApplianceSubcategoryKey = (typeof APPLIANCE_SUBCATEGORIES)[number]['key'];
 
+const ACCESSORY_SUBCATEGORIES = [
+  { key: 'all', label: 'ទាំងអស់' },
+  { key: 'charging', label: 'សាកថ្ម & ថាមពល' },
+  { key: 'audio', label: 'កាស & សំឡេង' },
+  { key: 'protection', label: 'សម្ភារៈការពារ' },
+  { key: 'gadgets', label: 'គ្រឿងបន្ថែមប្រចាំថ្ងៃ' },
+  { key: 'adapters', label: 'ឧបករណ៍តភ្ជាប់ & ផ្សេងៗ' },
+] as const;
+
+type AccessorySubcategoryKey = (typeof ACCESSORY_SUBCATEGORIES)[number]['key'];
+
 function buildTelegramOrderUrl(message: string) {
   return `https://t.me/${TELEGRAM_USERNAME}?text=${encodeURIComponent(message)}`;
 }
@@ -145,7 +156,6 @@ function isHomeApplianceCategory(category?: string, name?: string) {
 function getApplianceSubcategory(category?: string, name?: string): Exclude<ApplianceSubcategoryKey, 'all'> {
   const text = `${category || ''} ${name || ''}`.toLowerCase();
 
-  // 1. ផ្ទះបាយ (Kitchen)
   if (
     [
       'ផ្ទះបាយ',
@@ -176,7 +186,6 @@ function getApplianceSubcategory(category?: string, name?: string): Exclude<Appl
     return 'kitchen';
   }
 
-  // 2. ត្រជាក់ & ខ្យល់ (Cooling & Air)
   if (
     [
       'ត្រជាក់',
@@ -194,7 +203,6 @@ function getApplianceSubcategory(category?: string, name?: string): Exclude<Appl
     return 'cooling';
   }
 
-  // 3. សម្អាត & បោកគក់ (Cleaning & Laundry)
   if (
     [
       'សម្អាត',
@@ -216,7 +224,6 @@ function getApplianceSubcategory(category?: string, name?: string): Exclude<Appl
     return 'cleaning';
   }
 
-  // 4. ទូទឹកកក/ធំៗ (Large Appliances)
   if (
     [
       'ទូទឹកកក',
@@ -234,8 +241,100 @@ function getApplianceSubcategory(category?: string, name?: string): Exclude<Appl
     return 'large';
   }
 
-  // 5. បន្ទប់ទឹក & ភ្លើង (Bathroom & Home Tech)
   return 'bath_tech';
+}
+
+// ចាត់ថ្នាក់គ្រឿងបន្លាស់ចូលក្រុមទាំង ៥
+function getAccessorySubcategory(category?: string, name?: string): Exclude<AccessorySubcategoryKey, 'all'> {
+  const text = `${category || ''} ${name || ''}`.toLowerCase();
+
+  // 1. សាកថ្ម & ថាមពល (Charging & Power)
+  if (
+    [
+      'សាកថ្ម',
+      'ក្បាលសាក',
+      'ខ្សែសាក',
+      'ថ្មជំនួយ',
+      'ឆ្នាំងសាក',
+      'ថាមពល',
+      'adapter',
+      'charger',
+      'cable',
+      'power bank',
+      'magsafe power',
+      'wireless charger',
+      'car charger',
+      '20w',
+      '30w',
+      '45w',
+      '65w',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'charging';
+  }
+
+  // 2. កាស & សំឡេង (Audio & Earbuds)
+  if (
+    [
+      'កាស',
+      'បាស',
+      'សំឡេង',
+      'earbuds',
+      'airpods',
+      'galaxy buds',
+      'earphones',
+      'headphones',
+      'speaker',
+      'audio',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'audio';
+  }
+
+  // 3. សម្ភារៈការពារ (Protection)
+  if (
+    [
+      'ស្រោម',
+      'ហ្វីល',
+      'ការពារ',
+      'ឡេន',
+      'case',
+      'cover',
+      'screen protector',
+      'glass',
+      'privacy',
+      'lens',
+      'protection',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'protection';
+  }
+
+  // 4. គ្រឿងបន្ថែមប្រចាំថ្ងៃ (Daily Gadgets)
+  if (
+    [
+      'ជើងទម្រ',
+      'ដងថត',
+      'ជើងកាមេរ៉ា',
+      'ខ្សែស្ពាយ',
+      'កងកាន់',
+      'សម្អាត',
+      'stand',
+      'holder',
+      'tripod',
+      'selfie',
+      'lanyard',
+      'grip',
+      'wallet',
+      'cleaning kit',
+      'gadget',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'gadgets';
+  }
+
+  // 5. ឧបករណ៍តភ្ជាប់ & ផ្សេងៗ (Adapters & Smart Gear)
+  return 'adapters';
 }
 
 export default function ShopPage() {
@@ -252,6 +351,9 @@ export default function ShopPage() {
 
   // Appliance Sub-Filter
   const [selectedApplianceGroup, setSelectedApplianceGroup] = useState<ApplianceSubcategoryKey>('all');
+
+  // Accessory Sub-Filter
+  const [selectedAccessoryGroup, setSelectedAccessoryGroup] = useState<AccessorySubcategoryKey>('all');
 
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -345,14 +447,19 @@ export default function ShopPage() {
 
   const filteredAccessories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return phoneAccessories;
-    return phoneAccessories.filter(
-      (a) =>
+    return phoneAccessories.filter((a) => {
+      if (selectedAccessoryGroup !== 'all') {
+        const grp = getAccessorySubcategory(a.category, a.name);
+        if (grp !== selectedAccessoryGroup) return false;
+      }
+      if (!q) return true;
+      return (
         a.name.toLowerCase().includes(q) ||
         (a.category || '').toLowerCase().includes(q) ||
         (a.color || '').toLowerCase().includes(q)
-    );
-  }, [phoneAccessories, searchQuery]);
+      );
+    });
+  }, [phoneAccessories, searchQuery, selectedAccessoryGroup]);
 
   function resetPhoneFilters() {
     setSelectedBrand('ទាំងអស់');
@@ -364,6 +471,11 @@ export default function ShopPage() {
 
   function resetApplianceFilters() {
     setSelectedApplianceGroup('all');
+    setSearchQuery('');
+  }
+
+  function resetAccessoryFilters() {
+    setSelectedAccessoryGroup('all');
     setSearchQuery('');
   }
 
@@ -654,6 +766,32 @@ export default function ShopPage() {
           </div>
         )}
 
+        {/* Sub-Filter Bar for Accessories (5 Groups) */}
+        {activeTab === 'accessories' && (
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 mr-1">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#b5891f]" />
+                ប្រភេទ:
+              </span>
+              {ACCESSORY_SUBCATEGORIES.map((sub) => (
+                <button
+                  key={sub.key}
+                  type="button"
+                  onClick={() => setSelectedAccessoryGroup(sub.key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${
+                    selectedAccessoryGroup === sub.key
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex items-center justify-center py-20 text-slate-500 gap-2 text-sm">
             <RefreshCw className="h-4 w-4 animate-spin text-[#c59b27]" />
@@ -830,8 +968,17 @@ export default function ShopPage() {
             </div>
           )
         ) : filteredAccessories.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
-            មិនទាន់មានគ្រឿងបន្លាស់ត្រូវនឹងការស្វែងរកទេ
+          <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center space-y-3">
+            <p className="text-sm text-slate-500">
+              មិនទាន់មានគ្រឿងបន្លាស់ក្នុងក្រុមនេះទេ (សូមដាក់ Category ក្នុងប្រព័ន្ធស្តុក ដូចជា &quot;សាកថ្ម&quot;, &quot;កាស&quot;, ឬ &quot;ស្រោម&quot;)
+            </p>
+            <button
+              type="button"
+              onClick={resetAccessoryFilters}
+              className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
+            >
+              បង្ហាញទាំងអស់វិញ
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
