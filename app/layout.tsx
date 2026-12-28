@@ -191,7 +191,7 @@ export default function RootLayout({
 
   return (
     <html lang="km" className={kantumruy.variable}>
-      <body className="font-sans bg-[#f4f6f9] text-slate-900 antialiased overflow-x-hidden">
+      <body className={`${kantumruy.className} bg-[#f4f6f9] text-slate-900 antialiased overflow-x-hidden`}>
         {checkingAuth && !isPublicRoute ? (
           <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9]">
             <div className="flex items-center gap-2.5 rounded-2xl bg-white border border-slate-200 px-5 py-3.5 text-sm font-semibold text-[#0b1322] shadow-xs">
