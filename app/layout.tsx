@@ -47,7 +47,9 @@ export default function RootLayout({
   const [signingOut, setSigningOut] = useState(false);
 
   const isLoginPage = pathname === '/login';
-  const isPublicRoute = isLoginPage || pathname.startsWith('/warranty');
+  const isShopPage = pathname.startsWith('/shop');
+  const isPublicRoute =
+    isLoginPage || isShopPage || pathname.startsWith('/warranty');
 
   // បិទ Drawer ដោយស្វ័យប្រវត្តិពេលប្តូរទំព័រ
   useEffect(() => {
@@ -185,7 +187,7 @@ export default function RootLayout({
     );
   }
 
-  const showShellChrome = !isLoginPage && isAuthenticated;
+  const showShellChrome = !isLoginPage && !isShopPage && isAuthenticated;
 
   return (
     <html lang="km" className={kantumruy.variable}>
@@ -256,7 +258,13 @@ export default function RootLayout({
             )}
 
             {/* Main Content */}
-            <main className="min-w-0 flex-1 p-4 sm:p-6 md:p-8 overflow-x-hidden">
+            <main
+              className={
+                isShopPage
+                  ? 'min-w-0 flex-1 overflow-x-hidden'
+                  : 'min-w-0 flex-1 p-4 sm:p-6 md:p-8 overflow-x-hidden'
+              }
+            >
               {children}
             </main>
           </div>
