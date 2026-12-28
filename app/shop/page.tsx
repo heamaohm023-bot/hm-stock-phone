@@ -1208,7 +1208,7 @@ export default function ShopPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {[
             {
               icon: Smartphone,
@@ -1249,20 +1249,20 @@ export default function ShopPage() {
           ].map((srv) => (
             <div
               key={srv.title}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#d4af37]/60 hover:shadow-md transition flex flex-col justify-between gap-3"
+              className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 shadow-xs hover:border-[#d4af37]/60 hover:shadow-md transition flex flex-col justify-between gap-2 sm:gap-3"
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-[#b5891f]">
-                    <srv.icon className="h-5 w-5" />
+              <div className="space-y-2 sm:space-y-3">
+                <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+                  <div className="inline-flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl bg-amber-50 text-[#b5891f]">
+                    <srv.icon className="h-4 w-4 sm:h-5 sm:w-5" />
                   </div>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9px] sm:text-[11px] font-semibold text-slate-700 text-right leading-tight">
                     {srv.badge}
                   </span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">{srv.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{srv.desc}</p>
+                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">{srv.title}</h3>
+                  <p className="mt-1 text-[11px] sm:text-xs leading-relaxed text-slate-600">{srv.desc}</p>
                 </div>
               </div>
             </div>
