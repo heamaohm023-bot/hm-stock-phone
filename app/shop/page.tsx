@@ -343,7 +343,7 @@ export default function ShopPage() {
             </p>
           </div>
           <p className="text-[11px] text-slate-500">
-            © {new Date().getFullYear()} HM Phone Shop. All rights reserved.
+            © 2026 HM Phone Shop. All rights reserved.
           </p>
         </div>
       </footer>
