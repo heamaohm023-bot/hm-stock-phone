@@ -13,6 +13,8 @@ import {
   Smartphone,
   CheckCircle2,
   AlertTriangle,
+  Copy,
+  Check,
 } from 'lucide-react';
 import ImeiScannerModal from '@/components/ImeiScannerModal';
 
@@ -75,6 +77,7 @@ export default function WarrantyPage() {
   const [showScanner, setShowScanner] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<SaleRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   async function runSearch(searchTerm: string) {
     const q = searchTerm.trim();
@@ -110,7 +113,6 @@ export default function WarrantyPage() {
     runSearch(code);
   }
 
-  // គណនា Subtotal និង Discount សម្រាប់វិក្កយបត្រដែលកំពុងបើក
   const modalSubtotal = selectedInvoice
     ? selectedInvoice.sale_items.reduce(
         (sum, item) => sum + Number(item.sell_price ?? item.phone_units?.sell_price ?? 0),
@@ -126,6 +128,38 @@ export default function WarrantyPage() {
   const modalWarranty = selectedInvoice
     ? getWarrantyInfo(selectedInvoice.created_at, warrantyMonths)
     : null;
+  const modalTotalKHR = Math.round(modalTotal * 4100);
+
+  async function handleCopyReceipt() {
+    if (!selectedInvoice || !modalWarranty) return;
+    const itemLines = selectedInvoice.sale_items.map((item) => {
+      const u = item.phone_units;
+      const name = u?.models ? `${u.models.brand} ${u.models.name}` : 'ទូរស័ព្ទ';
+      const price = Number(item.sell_price ?? u?.sell_price ?? 0);
+      return `• ${name} (${u?.storage || '-'}, ${u?.color || '-'}) — $${price.toLocaleString()}${u?.imei ? ` [IMEI: ${u.imei}]` : ''}`;
+    });
+
+    const text = [
+      `🛡️ វិក្កយបត្រ & ធានា — ហាង ហ៊ា ម៉ៅ`,
+      `លេខវិក្កយបត្រ: ${selectedInvoice.invoice_no}`,
+      `អតិថិជន: ${selectedInvoice.customer_name || 'អតិថិជនទូទៅ'}${selectedInvoice.customer_phone ? ` (${selectedInvoice.customer_phone})` : ''}`,
+      `ថ្ងៃទិញ: ${modalWarranty.saleDateStr}`,
+      `━━━━━━━━━━━━━━`,
+      ...itemLines,
+      `━━━━━━━━━━━━━━`,
+      `💰 សរុប: $${modalTotal.toLocaleString()} (≈ ${modalTotalKHR.toLocaleString()} ៛)`,
+      `⏳ ធានាដល់ថ្ងៃទី: ${modalWarranty.expiryDateStr} (${warrantyMonths} ខែ)`,
+      `សូមអរគុណដែលបានគាំទ្រហាង ហ៊ា ម៉ៅ!`,
+    ].join('\n');
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedReceipt(true);
+      setTimeout(() => setCopiedReceipt(false), 2000);
+    } catch {
+      // Ignore clipboard error
+    }
+  }
 
   return (
     <div className="space-y-5 min-w-0">
@@ -286,7 +320,10 @@ export default function WarrantyPage() {
 
                   <button
                     type="button"
-                    onClick={() => setSelectedInvoice(sale)}
+                    onClick={() => {
+                      setCopiedReceipt(false);
+                      setSelectedInvoice(sale);
+                    }}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shrink-0"
                   >
                     <Printer className="h-3.5 w-3.5 text-[#d4af37]" />
@@ -354,7 +391,6 @@ export default function WarrantyPage() {
             id="printable-warranty-receipt"
             className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4 border border-slate-200 max-h-[90vh] overflow-y-auto"
           >
-            {/* Shop Header */}
             <div className="flex items-start justify-between border-b border-dashed border-slate-300 pb-4">
               <div className="flex items-center gap-3">
                 <img
@@ -379,7 +415,6 @@ export default function WarrantyPage() {
               </button>
             </div>
 
-            {/* Invoice & Customer Info */}
             <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600 border-b border-dashed border-slate-300 pb-3">
               <div>
                 <p>
@@ -404,7 +439,6 @@ export default function WarrantyPage() {
               </div>
             </div>
 
-            {/* Items List */}
             <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
               {selectedInvoice.sale_items.map((item) => {
                 const u = item.phone_units;
@@ -429,7 +463,6 @@ export default function WarrantyPage() {
               })}
             </div>
 
-            {/* Subtotal, Discount, Payment Method, Total */}
             <div className="space-y-1.5 text-xs border-b border-dashed border-slate-300 pb-3">
               {modalDiscount > 0 && (
                 <>
@@ -451,13 +484,15 @@ export default function WarrantyPage() {
               </div>
               <div className="flex justify-between items-center text-base font-bold text-[#0b1322] pt-1.5">
                 <span>សរុប (Total):</span>
-                <span className="text-[#b88b1e]">
-                  ${modalTotal.toLocaleString()}
-                </span>
+                <div className="text-right">
+                  <p className="text-[#b88b1e]">${modalTotal.toLocaleString()}</p>
+                  <p className="text-[10px] font-normal text-slate-400">
+                    ≈ {modalTotalKHR.toLocaleString()} ៛
+                  </p>
+                </div>
               </div>
             </div>
 
-            {/* Warranty & Terms Footer */}
             <div className="space-y-1.5 text-center text-[10px] text-slate-500">
               <p className="font-semibold text-[#0b1322]">
                 ធានារហូតដល់ថ្ងៃទី: {modalWarranty.expiryDateStr} ({warrantyMonths} ខែ)
@@ -470,7 +505,24 @@ export default function WarrantyPage() {
               </p>
             </div>
 
-            <div className="no-print flex gap-2 pt-2">
+            <div className="no-print flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={handleCopyReceipt}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
+              >
+                {copiedReceipt ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-600" />
+                    <span className="text-emerald-700">បានចម្លង!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    <span>Copy សារ</span>
+                  </>
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}
@@ -482,7 +534,7 @@ export default function WarrantyPage() {
               <button
                 type="button"
                 onClick={() => setSelectedInvoice(null)}
-                className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 បិទ
               </button>
