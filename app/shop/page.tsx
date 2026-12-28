@@ -8,6 +8,8 @@ import {
   Search,
   Wrench,
   CreditCard,
+  ShieldCheck,
+  Truck,
   RefreshCw,
   MapPin,
   Phone,
@@ -114,7 +116,7 @@ function isHomeApplianceCategory(category?: string, name?: string) {
     'ម៉ាស៊ីន',
     'កង្ហារ',
     'ទូរទឹកកក',
-    'ទូទឹកកក',
+    'ទូរទឹកកក',
     'ទូក្លាសេ',
     'ឆ្នាំង',
     'កំសៀវ',
@@ -1035,20 +1037,97 @@ export default function ShopPage() {
       </section>
 
       {/* Services */}
-      <section id="services" className="mx-auto max-w-6xl px-4 py-12">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <section id="services" className="mx-auto max-w-6xl px-4 py-12 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-semibold text-[#9a7216]">
+              សេវាកម្ម & ទំនុកចិត្ត
+            </span>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+              ហេតុអ្វីបានជាអតិថិជនជ្រើសរើស ហាង ហ៊ា ម៉ៅ?
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600">
+              ធានាគុណភាពច្បាស់លាស់ ទាំងទូរស័ព្ទគ្រប់ប្រភេទ គ្រឿងបរិក្ខារផ្ទះ និងគ្រឿងបន្លាស់សុទ្ធ។
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <a
+              href={`https://t.me/${TELEGRAM_USERNAME}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
+            >
+              <Send className="h-3.5 w-3.5 text-[#f0cf65]" />
+              <span>សាកសួរសេវាកម្មតាម Telegram</span>
+            </a>
+            <a
+              href={`tel:${SHOP_PHONE}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:border-[#d4af37] hover:text-[#9a7216] transition"
+            >
+              <Phone className="h-3.5 w-3.5 text-[#b5891f]" />
+              <span>ខល {SHOP_PHONE}</span>
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[
-            { icon: Smartphone, title: 'ទិញ-លក់ & ប្តូរស៊េរី', desc: 'វាយតម្លៃខ្ពស់ ទូរស័ព្ទស្អាតដូចថ្មី' },
-            { icon: Home, title: 'គ្រឿងបរិក្ខារផ្ទះ', desc: 'សម្ភារៈទំនើបៗ ធានាគុណភាពល្អ' },
-            { icon: CreditCard, title: 'សេវាបង់រំលស់', desc: 'ឯកសារងាយស្រួល ការប្រាក់ទាប' },
-            { icon: Wrench, title: 'ជួសជុលគ្រប់ប្រភេទ', desc: 'ប្តូរអេក្រង់ ថ្ម និងម៉ាស៊ីនដោយជាងជំនាញ' },
+            {
+              icon: Smartphone,
+              badge: 'វាយតម្លៃខ្ពស់',
+              title: 'ទិញ-លក់ & ប្តូរស៊េរី',
+              desc: 'ទទួលទិញ លក់ និងប្តូរស៊េរីទូរស័ព្ទថ្មី-មួយទឹក ម៉ាស៊ីនស្អាត តម្លៃសមរម្យ។',
+            },
+            {
+              icon: Home,
+              badge: 'ស្តុកច្រើនជម្រើស',
+              title: 'គ្រឿងបរិក្ខារផ្ទះ',
+              desc: 'ផ្ទះបាយ ត្រជាក់ & ខ្យល់ សម្អាត ទូទឹកកក និងបរិក្ខារទំនើបៗពេញផ្ទះ។',
+            },
+            {
+              icon: CreditCard,
+              badge: 'អនុម័តរហ័ស',
+              title: 'សេវាបង់រំលស់',
+              desc: 'ឯកសារងាយស្រួល ការប្រាក់ទាប មិនត្រូវការអ្នកធានាស្មុគស្មាញ។',
+            },
+            {
+              icon: Wrench,
+              badge: 'ឆែកម៉ាស៊ីនមិនគិតថ្លៃ',
+              title: 'ជួសជុលគ្រប់ប្រភេទ',
+              desc: 'ប្តូរអេក្រង់ ថ្ម និងដោះស្រាយបញ្ហាម៉ាស៊ីនដោយជាងជំនាញ។',
+            },
+            {
+              icon: ShieldCheck,
+              badge: 'អាចឆែកធានាបាន',
+              title: 'ធានាច្បាស់លាស់ & វិក្កយបត្រ',
+              desc: 'មានវិក្កយបត្រត្រឹមត្រូវ និងកំណត់រយៈពេលធានាច្បាស់លាស់លើប្រព័ន្ធ។',
+            },
+            {
+              icon: Truck,
+              badge: 'តំឡើងដល់ផ្ទះ',
+              title: 'ដឹកជញ្ជូន & តំឡើង',
+              desc: 'ដឹករហ័សទូទាំងរាជធានី-ខេត្ត និងជួយតំឡើងសម្រាប់គ្រឿងបរិក្ខារផ្ទះ។',
+            },
           ].map((srv) => (
-            <div key={srv.title} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-              <div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-[#b5891f]">
-                <srv.icon className="h-5 w-5" />
+            <div
+              key={srv.title}
+              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs hover:border-[#d4af37]/60 hover:shadow-md transition flex flex-col justify-between gap-3"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-[#b5891f]">
+                    <srv.icon className="h-5 w-5" />
+                  </div>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                    {srv.badge}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">{srv.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">{srv.desc}</p>
+                </div>
               </div>
-              <h3 className="text-sm font-bold text-slate-900">{srv.title}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">{srv.desc}</p>
             </div>
           ))}
         </div>
