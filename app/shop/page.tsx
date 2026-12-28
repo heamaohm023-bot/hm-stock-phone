@@ -543,62 +543,73 @@ export default function ShopPage() {
         </div>
       </header>
 
-      {/* Split Luxury Hero Banner */}
-      <section className="mx-auto max-w-6xl px-4 pt-6 pb-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 overflow-hidden rounded-3xl bg-white border border-slate-200 shadow-sm">
+      {/* Split Luxury Hero Banner (Compact on Mobile) */}
+      <section className="mx-auto max-w-6xl px-4 pt-4 sm:pt-6 pb-4 sm:pb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 overflow-hidden rounded-2xl sm:rounded-3xl bg-white border border-slate-200 shadow-sm">
           {/* Left Copy */}
-          <div className="lg:col-span-7 flex flex-col justify-center p-8 sm:p-12 space-y-5">
-            <div className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 border border-amber-200 px-3.5 py-1.5 text-xs font-semibold text-[#9a7216]">
-              <Gift className="h-3.5 w-3.5" />
+          <div className="lg:col-span-7 flex flex-col justify-center p-5 sm:p-10 lg:p-12 space-y-3 sm:space-y-5">
+            <div className="inline-flex w-fit items-center gap-1.5 sm:gap-2 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 sm:px-3.5 sm:py-1.5 text-[10px] sm:text-xs font-semibold text-[#9a7216]">
+              <Gift className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
               <span>ប្រូម៉ូសិនចុងឆ្នាំ៖ បញ្ចុះតម្លៃពិសេស + ថែមកាដូជាច្រើន</span>
             </div>
 
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-snug text-slate-900">
+            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold leading-snug text-slate-900">
               មជ្ឈមណ្ឌលទូរស័ព្ទដៃ <br />
               <span className="text-[#b5891f]">& គ្រឿងបរិក្ខារផ្ទះទំនើប</span>
             </h2>
 
-            <p className="max-w-lg text-sm sm:text-base leading-relaxed text-slate-600">
+            <p className="hidden sm:block max-w-lg text-sm sm:text-base leading-relaxed text-slate-600">
               លក់ទូរស័ព្ទគ្រប់ប្រភេទ គ្រឿងបរិក្ខារផ្ទះទំនើប និងគ្រឿងបន្លាស់សុទ្ធ ធានាគុណភាពច្បាស់លាស់ សេវាបង់រំលស់រហ័ស និងជួសជុលដោយជាងជំនាញ។
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex items-center gap-2 sm:gap-3 pt-1 sm:pt-2">
               <a
                 href="#catalog"
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white hover:bg-slate-800 transition"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-full bg-slate-900 px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 transition whitespace-nowrap"
               >
                 <span>មើលស្តុកទំនិញ ({phones.length + accessories.length})</span>
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </a>
               <a
                 href={`https://t.me/${TELEGRAM_USERNAME}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 hover:border-[#c59b27] hover:text-[#9a7216] transition"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-full border border-slate-300 bg-white px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-slate-800 hover:border-[#c59b27] hover:text-[#9a7216] transition whitespace-nowrap"
               >
-                <Send className="h-4 w-4 text-[#c59b27]" />
-                <span>កុម្ម៉ង់តាម Telegram</span>
+                <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#c59b27]" />
+                <span>កុម្ម៉ង់ Telegram</span>
               </a>
             </div>
           </div>
 
-          {/* Right Featured Showcase with Prev/Next */}
-          <div className="lg:col-span-5 relative flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-8 text-white">
+          {/* Right Featured Showcase (Horizontal on Mobile, Vertical on Desktop) */}
+          <div className="lg:col-span-5 relative flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 sm:p-8 text-white">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(212,175,55,0.28),transparent_60%)]" />
-            <div className="relative flex flex-col items-center text-center space-y-4 w-full">
-              <div className="relative flex items-center justify-center w-full">
+            <div className="relative flex flex-row lg:flex-col items-center lg:text-center gap-3.5 sm:gap-4 w-full">
+              {featuredSlides.length > 1 && (
+                <button
+                  type="button"
+                  onClick={prevFeatured}
+                  aria-label="ម៉ូដែលមុន"
+                  className="shrink-0 lg:hidden inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              <div className="relative flex items-center justify-center lg:w-full shrink-0">
                 {featuredSlides.length > 1 && (
                   <button
                     type="button"
                     onClick={prevFeatured}
                     aria-label="ម៉ូដែលមុន"
-                    className="absolute left-0 sm:left-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
+                    className="hidden lg:inline-flex absolute left-0 sm:left-2 z-10 h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
                 )}
 
-                <div className="h-56 w-56 rounded-3xl bg-white p-4 flex items-center justify-center shadow-2xl">
+                <div className="h-24 w-24 sm:h-40 sm:w-40 lg:h-56 lg:w-56 rounded-2xl lg:rounded-3xl bg-white p-2 sm:p-3 lg:p-4 flex items-center justify-center shadow-xl">
                   {featuredImg ? (
                     <img
                       src={featuredImg}
@@ -606,7 +617,7 @@ export default function ShopPage() {
                       className="h-full w-full object-contain transition-all duration-300"
                     />
                   ) : (
-                    <Smartphone className="h-20 w-20 text-slate-300" />
+                    <Smartphone className="h-10 w-10 lg:h-20 lg:w-20 text-slate-300" />
                   )}
                 </div>
 
@@ -615,7 +626,7 @@ export default function ShopPage() {
                     type="button"
                     onClick={nextFeatured}
                     aria-label="ម៉ូដែលបន្ទាប់"
-                    className="absolute right-0 sm:right-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
+                    className="hidden lg:inline-flex absolute right-0 sm:right-2 z-10 h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -623,33 +634,43 @@ export default function ShopPage() {
               </div>
 
               {featuredPhone && (
-                <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#f0cf65]">
+                <div className="flex-1 min-w-0 text-left lg:text-center">
+                  <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#f0cf65]">
                     ម៉ូដែលលេចធ្លោក្នុងស្តុក
                   </span>
-                  <p className="text-lg font-bold mt-0.5 line-clamp-1">
+                  <p className="text-sm sm:text-lg font-bold mt-0.5 line-clamp-1">
                     {featuredTitle}
                   </p>
-                  <p className="text-xl font-extrabold text-[#f0cf65] mt-1">
+                  <p className="text-lg sm:text-xl font-extrabold text-[#f0cf65] mt-0.5 sm:mt-1">
                     ${Number(featuredPhone.sell_price || 0).toLocaleString()}
                   </p>
+                  {featuredSlides.length > 1 && (
+                    <div className="flex items-center lg:justify-center gap-1.5 pt-1.5">
+                      {featuredSlides.map((p, idx) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setFeaturedIndex(idx)}
+                          aria-label={`ម៉ូដែលទី ${idx + 1}`}
+                          className={`h-1.5 rounded-full transition-all ${
+                            idx === safeFeaturedIndex ? 'w-5 bg-[#f0cf65]' : 'w-1.5 bg-white/35 hover:bg-white/60'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
               {featuredSlides.length > 1 && (
-                <div className="flex items-center gap-1.5 pt-1">
-                  {featuredSlides.map((p, idx) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setFeaturedIndex(idx)}
-                      aria-label={`ម៉ូដែលទី ${idx + 1}`}
-                      className={`h-1.5 rounded-full transition-all ${
-                        idx === safeFeaturedIndex ? 'w-5 bg-[#f0cf65]' : 'w-1.5 bg-white/35 hover:bg-white/60'
-                      }`}
-                    />
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={nextFeatured}
+                  aria-label="ម៉ូដែលបន្ទាប់"
+                  className="shrink-0 lg:hidden inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-slate-900/75 text-white hover:border-[#f0cf65] hover:text-[#f0cf65] transition"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
               )}
             </div>
           </div>
