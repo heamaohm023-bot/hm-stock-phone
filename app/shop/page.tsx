@@ -23,6 +23,7 @@ import {
   MessageCircle,
   ChevronRight,
   SlidersHorizontal,
+  BadgeCheck,
 } from 'lucide-react';
 
 interface PhoneUnit {
@@ -1135,28 +1136,86 @@ export default function ShopPage() {
 
       {/* Reviews */}
       <section id="reviews" className="mx-auto max-w-6xl px-4 pb-12 space-y-6">
-        <h2 className="text-xl sm:text-2xl font-bold text-center text-slate-900">
-          មតិអតិថិជនដែលបានទិញនៅហាង
-        </h2>
+        <div className="flex flex-col items-center text-center space-y-2.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3.5 py-1 text-xs font-semibold text-[#9a7216]">
+            <Star className="h-3.5 w-3.5 fill-[#d4af37] text-[#d4af37]" />
+            <span>4.9 / 5.0 • ផ្កាយ ៥ • ទំនុកចិត្តពីអតិថិជន</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+            មតិអតិថិជនដែលបានទិញនៅហាង
+          </h2>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {[
-            { name: 'សុខា រតនា', note: 'ទិញ iPhone មួយទឹក ស្អាតដូចថ្មី ថ្មខ្ពស់ ហើយម្ចាស់ហាងណែនាំល្អណាស់។' },
-            { name: 'ចាន់ ដារ៉ា', note: 'សេវាបង់រំលស់លឿន ឯកសារងាយស្រួល តម្លៃសមរម្យ និងមានធានាច្បាស់លាស់។' },
-            { name: 'វិចិត្រ សម្បត្តិ', note: 'ទិញគ្រឿងបរិក្ខារផ្ទះ និងគ្រឿងបន្លាស់នៅទីនេះ គុណភាពល្អ ទំនុកចិត្តខ្ពស់។' },
+            {
+              name: 'សុខា រតនា',
+              bought: 'បានទិញ iPhone មួយទឹក',
+              time: 'ទិញផ្ទាល់នៅហាង',
+              note: 'ទិញ iPhone មួយទឹក ស្អាតដូចថ្មី ថ្មខ្ពស់ ហើយម្ចាស់ហាងណែនាំល្អណាស់។',
+            },
+            {
+              name: 'ចាន់ ដារ៉ា',
+              bought: 'សេវាបង់រំលស់',
+              time: 'អនុម័តរហ័ស',
+              note: 'សេវាបង់រំលស់លឿន ឯកសារងាយស្រួល តម្លៃសមរម្យ និងមានធានាច្បាស់លាស់។',
+            },
+            {
+              name: 'វិចិត្រ សម្បត្តិ',
+              bought: 'គ្រឿងបរិក្ខារផ្ទះ & គ្រឿងបន្លាស់',
+              time: 'ទិញផ្ទាល់នៅហាង',
+              note: 'ទិញគ្រឿងបរិក្ខារផ្ទះ និងគ្រឿងបន្លាស់នៅទីនេះ គុណភាពល្អ ទំនុកចិត្តខ្ពស់។',
+            },
           ].map((rev) => (
-            <div key={rev.name} className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-center gap-0.5 text-[#d4af37]">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Star key={i} className="h-3.5 w-3.5 fill-[#d4af37]" />
-                ))}
+            <div
+              key={rev.name}
+              className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4 hover:border-[#d4af37]/60 hover:shadow-md transition"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-0.5 text-[#d4af37]">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Star key={i} className="h-3.5 w-3.5 fill-[#d4af37]" />
+                    ))}
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    <BadgeCheck className="h-3 w-3" />
+                    <span>អតិថិជនពិត</span>
+                  </span>
+                </div>
+
+                <p className="text-xs font-semibold text-[#9a7216]">{rev.bought}</p>
+                <p className="text-xs leading-relaxed text-slate-600">“{rev.note}”</p>
               </div>
-              <p className="text-xs leading-relaxed text-slate-600">“{rev.note}”</p>
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                <MessageCircle className="h-3.5 w-3.5 text-[#b5891f]" />
-                <span>{rev.name}</span>
+
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
+                <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                  <MessageCircle className="h-3.5 w-3.5 text-[#b5891f]" />
+                  <span>{rev.name}</span>
+                </div>
+                <span className="text-[11px] text-slate-500">{rev.time}</span>
               </div>
             </div>
           ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <a
+            href={`https://t.me/${TELEGRAM_USERNAME}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
+          >
+            <Send className="h-3.5 w-3.5 text-[#f0cf65]" />
+            <span>មើលរូបភាព & វីដេអូប្រគល់ទំនិញនៅ Telegram</span>
+          </a>
+          <a
+            href={`tel:${SHOP_PHONE}`}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-800 hover:border-[#d4af37] hover:text-[#9a7216] transition"
+          >
+            <Phone className="h-3.5 w-3.5 text-[#b5891f]" />
+            <span>សាកសួរតម្លៃ / បង់រំលស់</span>
+          </a>
         </div>
       </section>
 
