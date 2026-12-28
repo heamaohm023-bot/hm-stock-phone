@@ -1282,7 +1282,7 @@ export default function ShopPage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
           {[
             {
               name: 'សុខា រតនា',
@@ -1305,31 +1305,31 @@ export default function ShopPage() {
           ].map((rev) => (
             <div
               key={rev.name}
-              className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col justify-between gap-4 hover:border-[#d4af37]/60 hover:shadow-md transition"
+              className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-4 hover:border-[#d4af37]/60 hover:shadow-md transition"
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
+              <div className="space-y-2 sm:space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
                   <div className="flex items-center gap-0.5 text-[#d4af37]">
                     {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} className="h-3.5 w-3.5 fill-[#d4af37]" />
+                      <Star key={i} className="h-3 w-3 sm:h-3.5 sm:w-3.5 fill-[#d4af37]" />
                     ))}
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                    <BadgeCheck className="h-3 w-3" />
+                  <span className="inline-flex items-center gap-0.5 sm:gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-1.5 sm:px-2.5 py-0.5 text-[9px] sm:text-[10px] font-semibold text-emerald-700">
+                    <BadgeCheck className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
                     <span>អតិថិជនពិត</span>
                   </span>
                 </div>
 
-                <p className="text-xs font-semibold text-[#9a7216]">{rev.bought}</p>
-                <p className="text-xs leading-relaxed text-slate-600">“{rev.note}”</p>
+                <p className="text-[11px] sm:text-xs font-semibold text-[#9a7216] leading-snug">{rev.bought}</p>
+                <p className="text-[11px] sm:text-xs leading-relaxed text-slate-600">“{rev.note}”</p>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-slate-900">
-                  <MessageCircle className="h-3.5 w-3.5 text-[#b5891f]" />
-                  <span>{rev.name}</span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 pt-2 sm:pt-3 border-t border-slate-100 text-[11px] sm:text-xs">
+                <div className="flex items-center gap-1 sm:gap-1.5 font-bold text-slate-900">
+                  <MessageCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#b5891f] shrink-0" />
+                  <span className="truncate">{rev.name}</span>
                 </div>
-                <span className="text-[11px] text-slate-500">{rev.time}</span>
+                <span className="text-[10px] sm:text-[11px] text-slate-500">{rev.time}</span>
               </div>
             </div>
           ))}
