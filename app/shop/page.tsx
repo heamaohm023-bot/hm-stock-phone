@@ -9,7 +9,6 @@ import {
   Wrench,
   CreditCard,
   RefreshCw,
-  ShieldCheck,
   MapPin,
   Phone,
   Send,
@@ -21,6 +20,7 @@ import {
   Gift,
   MessageCircle,
   ChevronRight,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 interface PhoneUnit {
@@ -46,7 +46,10 @@ interface AccessoryUnit {
 }
 
 const SHOP_PHONE = '+85510222909';
-const TELEGRAM_USERNAME = 'HeaMao_PhoneShop'; // ប្តូរទៅជា Username Telegram ពិត (គ្មាន @)
+const TELEGRAM_USERNAME = 'HeaMao_PhoneShop';
+
+const DEFAULT_BRANDS = ['ទាំងអស់', 'Apple', 'Samsung', 'OPPO', 'vivo', 'Xiaomi'];
+const STORAGE_OPTIONS = ['ទាំងអស់', '128GB', '256GB', '512GB', '1TB'];
 
 function buildTelegramOrderUrl(message: string) {
   return `https://t.me/${TELEGRAM_USERNAME}?text=${encodeURIComponent(message)}`;
@@ -100,7 +103,12 @@ export default function ShopPage() {
   const [accessories, setAccessories] = useState<AccessoryUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'phones' | 'appliances' | 'accessories'>('phones');
+
+  // Phone Filters
   const [selectedBrand, setSelectedBrand] = useState<string>('ទាំងអស់');
+  const [selectedCondition, setSelectedCondition] = useState<'all' | 'new' | 'used'>('all');
+  const [selectedStorage, setSelectedStorage] = useState<string>('ទាំងអស់');
+  const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -130,20 +138,37 @@ export default function ShopPage() {
   );
 
   const brands = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(DEFAULT_BRANDS);
     phones.forEach((p) => {
       if (p.models?.brand) set.add(p.models.brand);
     });
-    return ['ទាំងអស់', ...Array.from(set)];
+    return Array.from(set);
   }, [phones]);
 
   const filteredPhones = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return phones.filter((p) => {
+    const list = phones.filter((p) => {
+      // Brand
       const brandMatch =
         selectedBrand === 'ទាំងអស់' ||
         (p.models?.brand || '').toLowerCase() === selectedBrand.toLowerCase();
       if (!brandMatch) return false;
+
+      // Condition
+      if (selectedCondition !== 'all') {
+        const cond = (p.condition || '').toLowerCase();
+        const isNew = cond.includes('new') || cond.includes('ថ្មី');
+        if (selectedCondition === 'new' && !isNew) return false;
+        if (selectedCondition === 'used' && isNew) return false;
+      }
+
+      // Storage
+      if (selectedStorage !== 'ទាំងអស់') {
+        const st = (p.storage || '').toLowerCase().replace(/\s+/g, '');
+        if (!st.includes(selectedStorage.toLowerCase())) return false;
+      }
+
+      // Search
       if (!q) return true;
       const name = formatPhoneTitle(p.models).toLowerCase();
       return (
@@ -152,7 +177,15 @@ export default function ShopPage() {
         (p.color || '').toLowerCase().includes(q)
       );
     });
-  }, [phones, searchQuery, selectedBrand]);
+
+    if (sortBy === 'price_asc') {
+      return [...list].sort((a, b) => Number(a.sell_price || 0) - Number(b.sell_price || 0));
+    }
+    if (sortBy === 'price_desc') {
+      return [...list].sort((a, b) => Number(b.sell_price || 0) - Number(a.sell_price || 0));
+    }
+    return list;
+  }, [phones, searchQuery, selectedBrand, selectedCondition, selectedStorage, sortBy]);
 
   const filteredAppliances = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -175,6 +208,14 @@ export default function ShopPage() {
         (a.color || '').toLowerCase().includes(q)
     );
   }, [phoneAccessories, searchQuery]);
+
+  function resetPhoneFilters() {
+    setSelectedBrand('ទាំងអស់');
+    setSelectedCondition('all');
+    setSelectedStorage('ទាំងអស់');
+    setSortBy('newest');
+    setSearchQuery('');
+  }
 
   const featuredPhone = phones[0];
   const featuredImg = featuredPhone?.image_url || featuredPhone?.models?.image_url || '';
@@ -299,7 +340,8 @@ export default function ShopPage() {
       </section>
 
       {/* Catalog with 3 Tabs */}
-      <section id="catalog" className="mx-auto max-w-6xl px-4 py-6 space-y-6">
+      <section id="catalog" className="mx-auto max-w-6xl px-4 py-6 space-y-4">
+        {/* Main Tab Bar + Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-2xl bg-white border border-slate-200 p-3 shadow-xs">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -338,25 +380,6 @@ export default function ShopPage() {
               <Headphones className="h-4 w-4" />
               <span>គ្រឿងបន្លាស់ ({phoneAccessories.length})</span>
             </button>
-
-            {activeTab === 'phones' && brands.length > 2 && (
-              <div className="hidden sm:flex items-center gap-1.5 pl-2 border-l border-slate-200">
-                {brands.map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() => setSelectedBrand(b)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                      selectedBrand === b
-                        ? 'bg-amber-100 text-[#9a7216] font-semibold'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    {b}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="relative w-full lg:w-72">
@@ -371,6 +394,90 @@ export default function ShopPage() {
           </div>
         </div>
 
+        {/* Sub-Filter Bar for Phones */}
+        {activeTab === 'phones' && (
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3">
+            {/* Row 1: Brands */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 mr-1">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#b5891f]" />
+                ម៉ាក:
+              </span>
+              {brands.map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setSelectedBrand(b)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${
+                    selectedBrand === b
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
+                  }`}
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+
+            {/* Row 2: Condition, Storage, Sort */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-3">
+                {/* Condition */}
+                <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                  {[
+                    { key: 'all', label: 'ទាំងអស់' },
+                    { key: 'new', label: 'ថ្មី (New)' },
+                    { key: 'used', label: 'មួយទឹក' },
+                  ].map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() => setSelectedCondition(c.key as 'all' | 'new' | 'used')}
+                      className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                        selectedCondition === c.key
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Storage */}
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium text-slate-500">ទំហំ:</span>
+                  <select
+                    value={selectedStorage}
+                    onChange={(e) => setSelectedStorage(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#d4af37] focus:outline-none"
+                  >
+                    {STORAGE_OPTIONS.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Sort */}
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-slate-500">តម្រៀប:</span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'newest' | 'price_asc' | 'price_desc')}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#d4af37] focus:outline-none"
+                >
+                  <option value="newest">ថ្មីបំផុត</option>
+                  <option value="price_asc">តម្លៃ៖ ទាប ទៅ ខ្ពស់</option>
+                  <option value="price_desc">តម្លៃ៖ ខ្ពស់ ទៅ ទាប</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex items-center justify-center py-20 text-slate-500 gap-2 text-sm">
             <RefreshCw className="h-4 w-4 animate-spin text-[#c59b27]" />
@@ -378,8 +485,15 @@ export default function ShopPage() {
           </div>
         ) : activeTab === 'phones' ? (
           filteredPhones.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
-              មិនទាន់មានទូរស័ព្ទត្រូវនឹងការស្វែងរកទេ
+            <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center space-y-3">
+              <p className="text-sm text-slate-500">មិនទាន់មានទូរស័ព្ទត្រូវនឹងការស្វែងរកទេ</p>
+              <button
+                type="button"
+                onClick={resetPhoneFilters}
+                className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
+              >
+                បង្ហាញទាំងអស់វិញ
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
