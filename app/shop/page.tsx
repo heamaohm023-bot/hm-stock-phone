@@ -51,6 +51,17 @@ const TELEGRAM_USERNAME = 'HeaMao_PhoneShop';
 const DEFAULT_BRANDS = ['ទាំងអស់', 'Apple', 'Samsung', 'OPPO', 'vivo', 'Xiaomi'];
 const STORAGE_OPTIONS = ['ទាំងអស់', '128GB', '256GB', '512GB', '1TB'];
 
+const APPLIANCE_SUBCATEGORIES = [
+  { key: 'all', label: 'ទាំងអស់' },
+  { key: 'kitchen', label: 'ផ្ទះបាយ' },
+  { key: 'cooling', label: 'ត្រជាក់ & ខ្យល់' },
+  { key: 'cleaning', label: 'សម្អាត & បោកគក់' },
+  { key: 'large', label: 'ទូទឹកកក/ធំៗ' },
+  { key: 'bath_tech', label: 'បន្ទប់ទឹក & ភ្លើង' },
+] as const;
+
+type ApplianceSubcategoryKey = (typeof APPLIANCE_SUBCATEGORIES)[number]['key'];
+
 function buildTelegramOrderUrl(message: string) {
   return `https://t.me/${TELEGRAM_USERNAME}?text=${encodeURIComponent(message)}`;
 }
@@ -81,9 +92,9 @@ function getColorHex(color?: string) {
   return '#cbd5e1';
 }
 
-// បែងចែកថាតើទំនិញណាជា "គ្រឿងបរិក្ខារផ្ទះ" តាម category
-function isHomeApplianceCategory(category?: string) {
-  const c = (category || '').toLowerCase();
+// បែងចែកថាតើទំនិញណាជា "គ្រឿងបរិក្ខារផ្ទះ" តាម category ឬឈ្មោះ
+function isHomeApplianceCategory(category?: string, name?: string) {
+  const text = `${category || ''} ${name || ''}`.toLowerCase();
   return [
     'គ្រឿងបរិក្ខារ',
     'បរិក្ខារ',
@@ -92,10 +103,139 @@ function isHomeApplianceCategory(category?: string) {
     'ម៉ាស៊ីន',
     'កង្ហារ',
     'ទូរទឹកកក',
+    'ទូទឹកកក',
+    'ទូក្លាសេ',
+    'ឆ្នាំង',
+    'កំសៀវ',
+    'ចង្ក្រាន',
+    'បូមធូលី',
+    'បោកគក់',
+    'ទឹកក្តៅ',
+    'ទូរទស្សន៍',
     'home',
     'appliance',
     'kitchen',
-  ].some((kw) => c.includes(kw));
+    'purifier',
+    'air fryer',
+    'rice cooker',
+    'blender',
+    'kettle',
+    'stove',
+    'microwave',
+    'oven',
+    'fan',
+    'cooler',
+    'washer',
+    'dryer',
+    'vacuum',
+    'iron',
+    'steamer',
+    'fridge',
+    'refrigerator',
+    'freezer',
+    'dispenser',
+    'heater',
+    'smart tv',
+    'power strip',
+    'smart plug',
+  ].some((kw) => text.includes(kw));
+}
+
+// ចាត់ថ្នាក់គ្រឿងបរិក្ខារផ្ទះចូលក្រុមទាំង ៥
+function getApplianceSubcategory(category?: string, name?: string): Exclude<ApplianceSubcategoryKey, 'all'> {
+  const text = `${category || ''} ${name || ''}`.toLowerCase();
+
+  // 1. ផ្ទះបាយ (Kitchen)
+  if (
+    [
+      'ផ្ទះបាយ',
+      'ចម្រោះទឹក',
+      'ឆ្នាំងដាំបាយ',
+      'បំពង',
+      'ក្រឡុក',
+      'កិន',
+      'កំសៀវ',
+      'ចង្ក្រាន',
+      'កម្តៅអាហារ',
+      'ឡដុត',
+      'បឺតផ្សែង',
+      'kitchen',
+      'water purifier',
+      'rice cooker',
+      'air fryer',
+      'blender',
+      'juicer',
+      'kettle',
+      'stove',
+      'induction',
+      'microwave',
+      'oven',
+      'range hood',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'kitchen';
+  }
+
+  // 2. ត្រជាក់ & ខ្យល់ (Cooling & Air)
+  if (
+    [
+      'ត្រជាក់',
+      'ខ្យល់',
+      'កង្ហារ',
+      'បន្សុទ្ធខ្យល់',
+      'cooling',
+      'air conditioner',
+      'ac ',
+      'fan',
+      'air cooler',
+      'air purifier',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'cooling';
+  }
+
+  // 3. សម្អាត & បោកគក់ (Cleaning & Laundry)
+  if (
+    [
+      'សម្អាត',
+      'បោកគក់',
+      'សម្ងួត',
+      'បូមធូលី',
+      'ឆ្នាំងអ៊ុត',
+      'អ៊ុត',
+      'washing',
+      'washer',
+      'dryer',
+      'laundry',
+      'vacuum',
+      'iron',
+      'steamer',
+      'cleaning',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'cleaning';
+  }
+
+  // 4. ទូទឹកកក/ធំៗ (Large Appliances)
+  if (
+    [
+      'ទូទឹកកក',
+      'ទូរទឹកកក',
+      'ទូក្លាសេ',
+      'ធុងទឹក',
+      'ធំៗ',
+      'large',
+      'fridge',
+      'refrigerator',
+      'freezer',
+      'dispenser',
+    ].some((kw) => text.includes(kw))
+  ) {
+    return 'large';
+  }
+
+  // 5. បន្ទប់ទឹក & ភ្លើង (Bathroom & Home Tech)
+  return 'bath_tech';
 }
 
 export default function ShopPage() {
@@ -109,6 +249,10 @@ export default function ShopPage() {
   const [selectedCondition, setSelectedCondition] = useState<'all' | 'new' | 'used'>('all');
   const [selectedStorage, setSelectedStorage] = useState<string>('ទាំងអស់');
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
+
+  // Appliance Sub-Filter
+  const [selectedApplianceGroup, setSelectedApplianceGroup] = useState<ApplianceSubcategoryKey>('all');
+
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -128,12 +272,12 @@ export default function ShopPage() {
   }, []);
 
   const homeAppliances = useMemo(
-    () => accessories.filter((a) => isHomeApplianceCategory(a.category)),
+    () => accessories.filter((a) => isHomeApplianceCategory(a.category, a.name)),
     [accessories]
   );
 
   const phoneAccessories = useMemo(
-    () => accessories.filter((a) => !isHomeApplianceCategory(a.category)),
+    () => accessories.filter((a) => !isHomeApplianceCategory(a.category, a.name)),
     [accessories]
   );
 
@@ -148,13 +292,11 @@ export default function ShopPage() {
   const filteredPhones = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = phones.filter((p) => {
-      // Brand
       const brandMatch =
         selectedBrand === 'ទាំងអស់' ||
         (p.models?.brand || '').toLowerCase() === selectedBrand.toLowerCase();
       if (!brandMatch) return false;
 
-      // Condition
       if (selectedCondition !== 'all') {
         const cond = (p.condition || '').toLowerCase();
         const isNew = cond.includes('new') || cond.includes('ថ្មី');
@@ -162,13 +304,11 @@ export default function ShopPage() {
         if (selectedCondition === 'used' && isNew) return false;
       }
 
-      // Storage
       if (selectedStorage !== 'ទាំងអស់') {
         const st = (p.storage || '').toLowerCase().replace(/\s+/g, '');
         if (!st.includes(selectedStorage.toLowerCase())) return false;
       }
 
-      // Search
       if (!q) return true;
       const name = formatPhoneTitle(p.models).toLowerCase();
       return (
@@ -189,14 +329,19 @@ export default function ShopPage() {
 
   const filteredAppliances = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return homeAppliances;
-    return homeAppliances.filter(
-      (a) =>
+    return homeAppliances.filter((a) => {
+      if (selectedApplianceGroup !== 'all') {
+        const grp = getApplianceSubcategory(a.category, a.name);
+        if (grp !== selectedApplianceGroup) return false;
+      }
+      if (!q) return true;
+      return (
         a.name.toLowerCase().includes(q) ||
         (a.category || '').toLowerCase().includes(q) ||
         (a.color || '').toLowerCase().includes(q)
-    );
-  }, [homeAppliances, searchQuery]);
+      );
+    });
+  }, [homeAppliances, searchQuery, selectedApplianceGroup]);
 
   const filteredAccessories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -214,6 +359,11 @@ export default function ShopPage() {
     setSelectedCondition('all');
     setSelectedStorage('ទាំងអស់');
     setSortBy('newest');
+    setSearchQuery('');
+  }
+
+  function resetApplianceFilters() {
+    setSelectedApplianceGroup('all');
     setSearchQuery('');
   }
 
@@ -478,6 +628,32 @@ export default function ShopPage() {
           </div>
         )}
 
+        {/* Sub-Filter Bar for Home Appliances (5 Groups) */}
+        {activeTab === 'appliances' && (
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 mr-1">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#b5891f]" />
+                ប្រភេទ:
+              </span>
+              {APPLIANCE_SUBCATEGORIES.map((sub) => (
+                <button
+                  key={sub.key}
+                  type="button"
+                  onClick={() => setSelectedApplianceGroup(sub.key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold border transition ${
+                    selectedApplianceGroup === sub.key
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#d4af37] hover:text-[#9a7216]'
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex items-center justify-center py-20 text-slate-500 gap-2 text-sm">
             <RefreshCw className="h-4 w-4 animate-spin text-[#c59b27]" />
@@ -583,8 +759,17 @@ export default function ShopPage() {
           )
         ) : activeTab === 'appliances' ? (
           filteredAppliances.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center text-sm text-slate-500">
-              មិនទាន់មានគ្រឿងបរិក្ខារផ្ទះក្នុងស្តុកទេ (សូមដាក់ Category ថា &quot;គ្រឿងបរិក្ខារផ្ទះ&quot; ក្នុងប្រព័ន្ធស្តុក)
+            <div className="rounded-2xl border border-slate-200 bg-white py-16 text-center space-y-3">
+              <p className="text-sm text-slate-500">
+                មិនទាន់មានគ្រឿងបរិក្ខារផ្ទះក្នុងក្រុមនេះទេ (សូមដាក់ Category ក្នុងប្រព័ន្ធស្តុក ដូចជា &quot;ផ្ទះបាយ&quot; ឬ &quot;គ្រឿងបរិក្ខារផ្ទះ&quot;)
+              </p>
+              <button
+                type="button"
+                onClick={resetApplianceFilters}
+                className="rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-[#b5891f] transition"
+              >
+                បង្ហាញទាំងអស់វិញ
+              </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
