@@ -79,6 +79,51 @@ const STATUS_META: Record<
   },
 };
 
+const COLOR_NAME_TO_HEX: Record<string, string> = {
+  black: '#18181b',
+  midnight: '#111827',
+  silver: '#e5e7eb',
+  white: '#f8fafc',
+  burgundy: '#6d1b2b',
+  red: '#dc2626',
+  gold: '#d4af37',
+  desert: '#c2a382',
+  titanium: '#8e8d8a',
+  blue: '#2563eb',
+  'natural titanium': '#9a958e',
+  'space black': '#27272a',
+};
+
+function resolveColorHex(color?: string | null, colorHex?: string | null): string {
+  const cleanHex = (colorHex || '').trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(cleanHex)) return cleanHex;
+
+  const key = (color || '').trim().toLowerCase();
+  return COLOR_NAME_TO_HEX[key] || '#cbd5e1';
+}
+
+function ColorSwatch({
+  color,
+  colorHex,
+}: {
+  color?: string | null;
+  colorHex?: string | null;
+}) {
+  const hex = resolveColorHex(color, colorHex);
+  const label = (color || '').trim() || hex.toUpperCase();
+
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+      <span
+        className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/20 shadow-inner"
+        style={{ backgroundColor: hex }}
+        title={hex}
+      />
+      <span>{label}</span>
+    </span>
+  );
+}
+
 function normalizeStatus(raw?: string | null): UnitStatus {
   const val = (raw || 'in_stock').trim().toLowerCase();
   if (val === 'sold') return 'sold';
@@ -472,14 +517,11 @@ export default function StockPage() {
                         </td>
 
                         <td className="py-3 px-4 text-xs text-slate-600">
-                          <div className="inline-flex items-center gap-1.5">
-                            <span>{unit.storage || '-'}</span>
-                            <span>•</span>
-                            <span
-                              className="h-2.5 w-2.5 rounded-full border border-black/15"
-                              style={{ backgroundColor: unit.color_hex || '#CBD5E1' }}
-                            />
-                            <span>{unit.color || '-'}</span>
+                          <div className="inline-flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                              {unit.storage || '-'}
+                            </span>
+                            <ColorSwatch color={unit.color} colorHex={unit.color_hex} />
                           </div>
                         </td>
 
@@ -569,19 +611,16 @@ export default function StockPage() {
                           <p className="font-bold text-sm text-[#0b1322] truncate">
                             {model.brand} {model.name}
                           </p>
-                          <p className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
-                            <span>{unit.storage || '-'}</span>
-                            <span>•</span>
-                            <span
-                              className="h-2.5 w-2.5 rounded-full border border-black/15"
-                              style={{ backgroundColor: unit.color_hex || '#CBD5E1' }}
-                            />
-                            <span>{unit.color || '-'}</span>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                              {unit.storage || '-'}
+                            </span>
+                            <ColorSwatch color={unit.color} colorHex={unit.color_hex} />
                             {unit.battery_health != null && (
                               <span>• {unit.battery_health}%</span>
                             )}
-                          </p>
-                          <p className="text-[11px] font-mono text-slate-400 truncate">
+                          </div>
+                          <p className="mt-1 text-[11px] font-mono text-slate-400 truncate">
                             IMEI: {unit.imei}
                           </p>
                         </div>
