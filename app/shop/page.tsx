@@ -34,6 +34,7 @@ interface PhoneUnit {
   imei: string;
   storage: string;
   color: string;
+  color_hex?: string | null;
   condition?: string;
   battery_health?: number | null;
   sell_price: number;
@@ -98,8 +99,10 @@ function formatPhoneTitle(models: PhoneUnit['models']) {
   return `${brand} ${name}`;
 }
 
-function getColorHex(color?: string) {
+function getColorHex(color?: string, colorHex?: string | null) {
+  if (colorHex && colorHex.trim()) return colorHex.trim();
   const c = (color || '').toLowerCase();
+  if (c.includes('burgundy') || c.includes('wine') || c.includes('maroon')) return '#6E1D33';
   if (c.includes('black') || c.includes('ខ្មៅ')) return '#1c1c1e';
   if (c.includes('dark gray') || c.includes('gray') || c.includes('grey') || c.includes('ប្រផេះ')) return '#4a4a4c';
   if (c.includes('silver') || c.includes('white') || c.includes('ប្រាក់') || c.includes('ស')) return '#e5e5ea';
@@ -801,7 +804,10 @@ export default function ShopPage() {
                           )}
                           {phone.color && (
                             <span className="inline-flex items-center gap-1 rounded-md sm:rounded-lg bg-slate-100 px-1.5 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-xs font-medium text-slate-700">
-                              <span className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full border border-slate-300 shrink-0" style={{ backgroundColor: getColorHex(phone.color) }} />
+                              <span
+                                className="h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full border border-slate-300 shrink-0"
+                                style={{ backgroundColor: getColorHex(phone.color, phone.color_hex) }}
+                              />
                               <span className="hidden sm:inline">{phone.color}</span>
                             </span>
                           )}
@@ -1232,7 +1238,7 @@ export default function ShopPage() {
                     <p className="font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
                       <span
                         className="h-3 w-3 rounded-full border border-slate-300"
-                        style={{ backgroundColor: getColorHex(selectedItem.data.color) }}
+                        style={{ backgroundColor: getColorHex(selectedItem.data.color, selectedItem.data.color_hex) }}
                       />
                       <span>{selectedItem.data.color || '-'}</span>
                     </p>

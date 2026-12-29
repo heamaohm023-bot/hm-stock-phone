@@ -32,6 +32,7 @@ type ColorGroup = 'all' | 'apple' | 'samsung' | 'android';
 interface QuickColorOption {
   label: string;
   dot: string;
+  hex: string;
   groups: Exclude<ColorGroup, 'all'>[];
 }
 
@@ -45,46 +46,46 @@ const SUPPLIERS = [
 
 const QUICK_COLORS: QuickColorOption[] = [
   // Apple / iPhone
-  { label: 'Burgundy', dot: 'bg-rose-900', groups: ['apple'] },
-  { label: 'Natural Titanium', dot: 'bg-stone-400', groups: ['apple'] },
-  { label: 'Desert Titanium', dot: 'bg-amber-700', groups: ['apple'] },
-  { label: 'Ultramarine', dot: 'bg-indigo-600', groups: ['apple'] },
-  { label: 'Teal', dot: 'bg-teal-600', groups: ['apple'] },
-  { label: 'Pink', dot: 'bg-pink-400', groups: ['apple', 'android'] },
-  { label: 'Starlight', dot: 'bg-amber-50 border border-slate-300', groups: ['apple'] },
-  { label: 'Midnight', dot: 'bg-indigo-950', groups: ['apple'] },
-  { label: 'Space Black', dot: 'bg-neutral-900', groups: ['apple'] },
-  { label: 'Sierra Blue', dot: 'bg-sky-400', groups: ['apple'] },
-  { label: 'Alpine Green', dot: 'bg-emerald-800', groups: ['apple'] },
-  { label: 'Deep Purple', dot: 'bg-purple-900', groups: ['apple'] },
-  { label: 'Product Red', dot: 'bg-red-600', groups: ['apple'] },
+  { label: 'Burgundy', dot: 'bg-rose-900', hex: '#6E1D33', groups: ['apple'] },
+  { label: 'Natural Titanium', dot: 'bg-stone-400', hex: '#A8A29E', groups: ['apple'] },
+  { label: 'Desert Titanium', dot: 'bg-amber-700', hex: '#B45309', groups: ['apple'] },
+  { label: 'Ultramarine', dot: 'bg-indigo-600', hex: '#4F46E5', groups: ['apple'] },
+  { label: 'Teal', dot: 'bg-teal-600', hex: '#0D9488', groups: ['apple'] },
+  { label: 'Pink', dot: 'bg-pink-400', hex: '#F472B6', groups: ['apple', 'android'] },
+  { label: 'Starlight', dot: 'bg-amber-50 border border-slate-300', hex: '#FEF3C7', groups: ['apple'] },
+  { label: 'Midnight', dot: 'bg-indigo-950', hex: '#1E1B4B', groups: ['apple'] },
+  { label: 'Space Black', dot: 'bg-neutral-900', hex: '#171717', groups: ['apple'] },
+  { label: 'Sierra Blue', dot: 'bg-sky-400', hex: '#38BDF8', groups: ['apple'] },
+  { label: 'Alpine Green', dot: 'bg-emerald-800', hex: '#065F46', groups: ['apple'] },
+  { label: 'Deep Purple', dot: 'bg-purple-900', hex: '#581C87', groups: ['apple'] },
+  { label: 'Product Red', dot: 'bg-red-600', hex: '#DC2626', groups: ['apple'] },
 
   // Samsung / Galaxy
-  { label: 'Phantom Black', dot: 'bg-zinc-950', groups: ['samsung'] },
-  { label: 'Titanium Gray', dot: 'bg-zinc-500', groups: ['samsung'] },
-  { label: 'Titanium Violet', dot: 'bg-purple-400', groups: ['samsung'] },
-  { label: 'Titanium Yellow', dot: 'bg-yellow-400', groups: ['samsung'] },
-  { label: 'Titanium Blue', dot: 'bg-sky-600', groups: ['samsung'] },
-  { label: 'Cream', dot: 'bg-orange-50 border border-slate-300', groups: ['samsung'] },
-  { label: 'Mint', dot: 'bg-emerald-300', groups: ['samsung'] },
-  { label: 'Lavender', dot: 'bg-violet-300', groups: ['samsung'] },
-  { label: 'Graphite', dot: 'bg-slate-700', groups: ['samsung'] },
-  { label: 'Emerald', dot: 'bg-emerald-600', groups: ['samsung'] },
+  { label: 'Phantom Black', dot: 'bg-zinc-950', hex: '#09090B', groups: ['samsung'] },
+  { label: 'Titanium Gray', dot: 'bg-zinc-500', hex: '#71717A', groups: ['samsung'] },
+  { label: 'Titanium Violet', dot: 'bg-purple-400', hex: '#C084FC', groups: ['samsung'] },
+  { label: 'Titanium Yellow', dot: 'bg-yellow-400', hex: '#FACC15', groups: ['samsung'] },
+  { label: 'Titanium Blue', dot: 'bg-sky-600', hex: '#0284C7', groups: ['samsung'] },
+  { label: 'Cream', dot: 'bg-orange-50 border border-slate-300', hex: '#FFF7ED', groups: ['samsung'] },
+  { label: 'Mint', dot: 'bg-emerald-300', hex: '#6EE7B7', groups: ['samsung'] },
+  { label: 'Lavender', dot: 'bg-violet-300', hex: '#C4B5FD', groups: ['samsung'] },
+  { label: 'Graphite', dot: 'bg-slate-700', hex: '#334155', groups: ['samsung'] },
+  { label: 'Emerald', dot: 'bg-emerald-600', hex: '#059669', groups: ['samsung'] },
 
   // OPPO / vivo / HONOR / Huawei / Xiaomi
-  { label: 'Midnight Black', dot: 'bg-slate-950', groups: ['android'] },
-  { label: 'Starry Blue', dot: 'bg-blue-700', groups: ['android'] },
-  { label: 'Aurora Green', dot: 'bg-teal-500', groups: ['android'] },
-  { label: 'Pearl White', dot: 'bg-white border border-slate-300', groups: ['android'] },
-  { label: 'Sunset Gold', dot: 'bg-amber-400', groups: ['android'] },
-  { label: 'Silver Frost', dot: 'bg-slate-200', groups: ['android'] },
-  { label: 'Phantom Purple', dot: 'bg-purple-700', groups: ['android'] },
-  { label: 'Nebula Red', dot: 'bg-rose-600', groups: ['android'] },
+  { label: 'Midnight Black', dot: 'bg-slate-950', hex: '#020617', groups: ['android'] },
+  { label: 'Starry Blue', dot: 'bg-blue-700', hex: '#1D4ED8', groups: ['android'] },
+  { label: 'Aurora Green', dot: 'bg-teal-500', hex: '#14B8A6', groups: ['android'] },
+  { label: 'Pearl White', dot: 'bg-white border border-slate-300', hex: '#F8FAFC', groups: ['android'] },
+  { label: 'Sunset Gold', dot: 'bg-amber-400', hex: '#FBBF24', groups: ['android'] },
+  { label: 'Silver Frost', dot: 'bg-slate-200', hex: '#E2E8F0', groups: ['android'] },
+  { label: 'Phantom Purple', dot: 'bg-purple-700', hex: '#7E22CE', groups: ['android'] },
+  { label: 'Nebula Red', dot: 'bg-rose-600', hex: '#E11D48', groups: ['android'] },
 
   // Classic Universal
-  { label: 'Black', dot: 'bg-slate-900', groups: ['apple', 'samsung', 'android'] },
-  { label: 'White', dot: 'bg-white border border-slate-300', groups: ['apple', 'samsung', 'android'] },
-  { label: 'Silver', dot: 'bg-slate-300', groups: ['apple', 'samsung', 'android'] },
+  { label: 'Black', dot: 'bg-slate-900', hex: '#18181B', groups: ['apple', 'samsung', 'android'] },
+  { label: 'White', dot: 'bg-white border border-slate-300', hex: '#FFFFFF', groups: ['apple', 'samsung', 'android'] },
+  { label: 'Silver', dot: 'bg-slate-300', hex: '#CBD5E1', groups: ['apple', 'samsung', 'android'] },
 ];
 
 const POPULAR_COLOR_LABELS = [
@@ -141,6 +142,7 @@ export default function StockInPage() {
   const [imei, setImei] = useState('');
   const [storage, setStorage] = useState('256GB');
   const [color, setColor] = useState('');
+  const [colorHex, setColorHex] = useState('#CBD5E1');
   const [colorGroup, setColorGroup] = useState<ColorGroup>('apple');
   const [condition, setCondition] = useState('ថ្មី (New)');
   const [batteryHealth, setBatteryHealth] = useState('100');
@@ -192,6 +194,14 @@ export default function StockInPage() {
       if (b.includes('apple') || b.includes('iphone')) setColorGroup('apple');
       else if (b.includes('samsung') || b.includes('galaxy')) setColorGroup('samsung');
       else setColorGroup('android');
+    }
+  }
+
+  function handleColorTextChange(val: string) {
+    setColor(val);
+    const matched = QUICK_COLORS.find((c) => c.label.toLowerCase() === val.trim().toLowerCase());
+    if (matched) {
+      setColorHex(matched.hex);
     }
   }
 
@@ -249,6 +259,7 @@ export default function StockInPage() {
     setImei('');
     setStorage('256GB');
     setColor('');
+    setColorHex('#CBD5E1');
     setColorGroup('apple');
     setCondition('ថ្មី (New)');
     setBatteryHealth('100');
@@ -334,6 +345,7 @@ export default function StockInPage() {
         imei: cleanImei,
         storage: storage.trim() || '256GB',
         color: color.trim() || '-',
+        color_hex: colorHex || null,
         condition,
         battery_health: batteryHealth ? Number(batteryHealth) : null,
         cost_price: costNum,
@@ -400,6 +412,7 @@ export default function StockInPage() {
         setBrand('Apple');
         setModelName('');
         setColor('');
+        setColorHex('#CBD5E1');
         setCostPrice('');
         setSellPrice('');
         setImageUrl('');
@@ -561,14 +574,23 @@ export default function StockInPage() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   ពណ៌ (Color)
                 </label>
-                <input
-                  type="text"
-                  list="color-suggestions"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  placeholder="Burgundy, Silver"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    list="color-suggestions"
+                    value={color}
+                    onChange={(e) => handleColorTextChange(e.target.value)}
+                    placeholder="Burgundy, Silver"
+                    className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <input
+                    type="color"
+                    value={colorHex}
+                    onChange={(e) => setColorHex(e.target.value)}
+                    title="ជ្រើសពណ៌ចំណុចមូល"
+                    className="h-10 w-10 shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white p-0.5"
+                  />
+                </div>
                 <datalist id="color-suggestions">
                   {QUICK_COLORS.map((c) => (
                     <option key={c.label} value={c.label} />
@@ -612,7 +634,11 @@ export default function StockInPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-[#0b1322]">ជ្រើសពណ៌តាមម៉ាក</span>
                   {color && (
-                    <span className="rounded-full bg-[#d4af37]/20 border border-[#d4af37]/60 px-2 py-0.5 text-[10px] font-bold text-[#7a5410]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4af37]/20 border border-[#d4af37]/60 px-2 py-0.5 text-[10px] font-bold text-[#7a5410]">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: colorHex }}
+                      />
                       {color}
                     </span>
                   )}
@@ -646,7 +672,10 @@ export default function StockInPage() {
                     <button
                       key={c.label}
                       type="button"
-                      onClick={() => setColor(c.label)}
+                      onClick={() => {
+                        setColor(c.label);
+                        setColorHex(c.hex);
+                      }}
                       className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-medium transition ${
                         active
                           ? 'border-[#d4af37] bg-[#0b1322] text-[#fceabb] shadow-xs'
@@ -904,8 +933,18 @@ export default function StockInPage() {
               <p className="text-sm font-bold text-[#0b1322] truncate">
                 {brand || 'Brand'} {modelName || 'Model Name'}
               </p>
-              <p className="text-xs text-slate-500">
-                {storage} • {color || '-'} • ថ្ម {batteryHealth || 0}%
+              <p className="flex items-center gap-1.5 text-xs text-slate-500 flex-wrap">
+                <span>{storage}</span>
+                <span>•</span>
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-black/15"
+                    style={{ backgroundColor: colorHex }}
+                  />
+                  {color || '-'}
+                </span>
+                <span>•</span>
+                <span>ថ្ម {batteryHealth || 0}%</span>
               </p>
               <p className="text-[11px] font-mono text-slate-400 truncate">
                 IMEI: {imei || '—'}
