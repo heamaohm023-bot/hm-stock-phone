@@ -29,6 +29,7 @@ interface Accessory {
   cost_price?: number;
   sell_price: number;
   quantity: number;
+  qty_in_stock?: number | null;
   min_stock?: number | null;
   image_url?: string | null;
   created_at?: string;
@@ -155,6 +156,14 @@ function isHomeApplianceCategory(category?: string, name?: string) {
   ].some((kw) => text.includes(kw));
 }
 
+function getStockQty(item: Partial<Accessory>): number {
+  const q = item.quantity;
+  const qs = item.qty_in_stock;
+  if (typeof q === 'number' && q > 0) return q;
+  if (typeof qs === 'number') return qs;
+  return Number(q ?? qs ?? 0);
+}
+
 async function getStaffAuthHeaders(): Promise<HeadersInit> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -204,7 +213,11 @@ export default function AccessoriesPage() {
     if (error) {
       setMessage({ type: 'error', text: error.message });
     } else if (data) {
-      setItems(data as Accessory[]);
+      const normalized = (data as Accessory[]).map((item) => {
+        const qty = getStockQty(item);
+        return { ...item, quantity: qty, qty_in_stock: qty };
+      });
+      setItems(normalized);
     }
     setLoading(false);
   }
@@ -295,7 +308,7 @@ export default function AccessoriesPage() {
     setColor(item.color || '');
     setCostPrice(item.cost_price !== undefined ? String(item.cost_price) : '');
     setSellPrice(String(item.sell_price ?? ''));
-    setQuantity(String(item.quantity ?? 0));
+    setQuantity(String(getStockQty(item)));
     setMinStock(String(item.min_stock ?? 3));
     setImageUrl(item.image_url || '');
     setImageBroken(false);
@@ -340,6 +353,7 @@ export default function AccessoriesPage() {
     setSaving(true);
     setMessage(null);
 
+    const qty = Math.max(0, Number(quantity || 0));
     const payload = {
       name: name.trim(),
       category,
@@ -347,7 +361,8 @@ export default function AccessoriesPage() {
       color: color.trim() || null,
       cost_price: Number(costPrice || 0),
       sell_price: Number(sellPrice || 0),
-      quantity: Math.max(0, Number(quantity || 0)),
+      quantity: qty,
+      qty_in_stock: qty, // Sync ជាមួយ Storefront (/api/shop)
       min_stock: Math.max(0, Number(minStock || 3)),
       image_url: imageUrl.trim() || null,
     };
@@ -357,9 +372,16 @@ export default function AccessoriesPage() {
         ? await supabase.from('accessories').update(payload).eq('id', editingItem.id)
         : await supabase.from('accessories').insert(payload);
 
-      if (result.error && result.error.message.includes('min_stock')) {
-        const { min_stock: _ignored, ...legacyPayload } = payload;
-        void _ignored;
+      // Fallback ប្រសិនបើ column min_stock ឬ qty_in_stock មិនមានក្នុង schema
+      if (
+        result.error &&
+        (result.error.message.includes('min_stock') ||
+          result.error.message.includes('qty_in_stock'))
+      ) {
+        const legacyPayload: Record<string, unknown> = { ...payload };
+        if (result.error.message.includes('min_stock')) delete legacyPayload.min_stock;
+        if (result.error.message.includes('qty_in_stock')) delete legacyPayload.qty_in_stock;
+
         result = editingItem
           ? await supabase.from('accessories').update(legacyPayload).eq('id', editingItem.id)
           : await supabase.from('accessories').insert(legacyPayload);
@@ -438,13 +460,23 @@ export default function AccessoriesPage() {
 
     const actualDelta = newQty - Number(item.quantity || 0);
     setItems((prev) =>
-      prev.map((it) => (it.id === item.id ? { ...it, quantity: newQty } : it))
+      prev.map((it) =>
+        it.id === item.id ? { ...it, quantity: newQty, qty_in_stock: newQty } : it
+      )
     );
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('accessories')
-      .update({ quantity: newQty })
+      .update({ quantity: newQty, qty_in_stock: newQty })
       .eq('id', item.id);
+
+    if (error && error.message.includes('qty_in_stock')) {
+      const retry = await supabase
+        .from('accessories')
+        .update({ quantity: newQty })
+        .eq('id', item.id);
+      error = retry.error;
+    }
 
     if (error) {
       setMessage({ type: 'error', text: error.message });
