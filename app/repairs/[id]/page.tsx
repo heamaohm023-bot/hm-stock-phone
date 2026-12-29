@@ -1,0 +1,787 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { supabase } from '@/lib/supabase';
+import {
+  ArrowLeft,
+  Wrench,
+  User,
+  Smartphone,
+  Headphones,
+  Plug,
+  CheckCircle2,
+  X,
+  Plus,
+  Trash2,
+  Clock,
+  ShieldCheck,
+  Calendar,
+  Save,
+  Package,
+} from 'lucide-react';
+
+type RepairStatus =
+  | 'received'
+  | 'checking'
+  | 'waiting_parts'
+  | 'repairing'
+  | 'ready'
+  | 'picked_up'
+  | 'cancelled';
+
+type DeviceType = 'phone' | 'accessory' | 'appliance';
+
+interface RepairTicket {
+  id: string;
+  ticket_no: string;
+  customer_name: string;
+  customer_phone: string;
+  device_type: DeviceType;
+  brand: string | null;
+  model_name: string;
+  color: string | null;
+  imei_or_serial: string | null;
+  passcode_note: string | null;
+  issue_summary: string;
+  intake_checklist: string[] | null;
+  technician_name: string | null;
+  status: RepairStatus;
+  deposit_amount: number;
+  labor_fee: number;
+  parts_cost: number;
+  total_price: number;
+  warranty_days: number;
+  promised_at: string | null;
+  completed_at: string | null;
+  picked_up_at: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+interface RepairPart {
+  id: string;
+  ticket_id: string;
+  accessory_id: string | null;
+  part_name: string;
+  qty: number;
+  unit_cost: number;
+  unit_price: number;
+  created_at: string;
+}
+
+interface RepairLog {
+  id: string;
+  ticket_id: string;
+  status: string;
+  message: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+interface AccessoryOption {
+  id: string;
+  name: string;
+  sku: string | null;
+  cost_price: number;
+  sell_price: number;
+  stock_qty: number;
+}
+
+const STATUS_META: Record<RepairStatus, { label: string; badgeClass: string }> = {
+  received: { label: 'ទទួលថ្មី', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
+  checking: {
+    label: 'កំពុងត្រួតពិនិត្យ',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+  waiting_parts: {
+    label: 'រង់ចាំគ្រឿង',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  repairing: {
+    label: 'កំពុងជួសជុល',
+    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+  },
+  ready: {
+    label: 'ជួសជុលរួចរាល់',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  picked_up: { label: 'ប្រគល់រួច', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' },
+  cancelled: { label: 'បោះបង់', badgeClass: 'bg-red-50 text-red-700 border-red-200' },
+};
+
+const STATUS_ORDER: RepairStatus[] = [
+  'received',
+  'checking',
+  'waiting_parts',
+  'repairing',
+  'ready',
+  'picked_up',
+  'cancelled',
+];
+
+function DeviceIcon({ type }: { type: DeviceType }) {
+  if (type === 'accessory') return <Headphones className="h-4 w-4 text-[#b88b1e]" />;
+  if (type === 'appliance') return <Plug className="h-4 w-4 text-[#b88b1e]" />;
+  return <Smartphone className="h-4 w-4 text-[#b88b1e]" />;
+}
+
+async function getStaffAuthHeaders(): Promise<HeadersInit> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+export default function RepairDetailPage() {
+  const params = useParams();
+  const ticketId = String(params?.id || '');
+
+  const [ticket, setTicket] = useState<RepairTicket | null>(null);
+  const [parts, setParts] = useState<RepairPart[]>([]);
+  const [logs, setLogs] = useState<RepairLog[]>([]);
+  const [accessories, setAccessories] = useState<AccessoryOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [laborInput, setLaborInput] = useState('0');
+  const [depositInput, setDepositInput] = useState('0');
+  const [techInput, setTechInput] = useState('');
+  const [statusNote, setStatusNote] = useState('');
+
+  const [selectedAccId, setSelectedAccId] = useState('');
+  const [partName, setPartName] = useState('');
+  const [partQty, setPartQty] = useState('1');
+  const [partCost, setPartCost] = useState('');
+  const [partPrice, setPartPrice] = useState('');
+  const [deductStock, setDeductStock] = useState(true);
+
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
+  async function loadAll() {
+    if (!ticketId) return;
+    setLoading(true);
+    try {
+      const [tRes, pRes, lRes, aRes] = await Promise.all([
+        supabase.from('repair_tickets').select('*').eq('id', ticketId).single(),
+        supabase
+          .from('repair_parts_used')
+          .select('*')
+          .eq('ticket_id', ticketId)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('repair_logs')
+          .select('*')
+          .eq('ticket_id', ticketId)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('accessories')
+          .select('id, name, sku, cost_price, sell_price, stock_qty')
+          .gt('stock_qty', 0)
+          .order('name', { ascending: true }),
+      ]);
+
+      if (tRes.data) {
+        const loaded = tRes.data as RepairTicket;
+        setTicket(loaded);
+        setLaborInput(String(loaded.labor_fee || 0));
+        setDepositInput(String(loaded.deposit_amount || 0));
+        setTechInput(loaded.technician_name || '');
+      }
+      if (pRes.data) setParts(pRes.data as RepairPart[]);
+      if (lRes.data) setLogs(lRes.data as RepairLog[]);
+      if (aRes.data) setAccessories(aRes.data as AccessoryOption[]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, [ticketId]);
+
+  useEffect(() => {
+    if (!feedback) return;
+    const t = setTimeout(() => setFeedback(null), 4000);
+    return () => clearTimeout(t);
+  }, [feedback]);
+
+  const partsTotalPrice = useMemo(
+    () => parts.reduce((sum, p) => sum + Number(p.unit_price || 0) * Number(p.qty || 1), 0),
+    [parts]
+  );
+
+  const partsTotalCost = useMemo(
+    () => parts.reduce((sum, p) => sum + Number(p.unit_cost || 0) * Number(p.qty || 1), 0),
+    [parts]
+  );
+
+  const laborNum = Number(laborInput || 0);
+  const depositNum = Number(depositInput || 0);
+  const grandTotal = laborNum + partsTotalPrice;
+  const balanceDue = Math.max(0, grandTotal - depositNum);
+  const profitEstimate = grandTotal - partsTotalCost;
+
+  async function syncTotals(
+    nextPartsCost: number,
+    nextPartsPrice: number,
+    nextLabor = laborNum,
+    nextDeposit = depositNum
+  ) {
+    if (!ticket) return;
+    const nextTotal = nextLabor + nextPartsPrice;
+    await supabase
+      .from('repair_tickets')
+      .update({
+        labor_fee: nextLabor,
+        deposit_amount: nextDeposit,
+        parts_cost: nextPartsCost,
+        total_price: nextTotal,
+        technician_name: techInput.trim() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', ticket.id);
+  }
+
+  async function handleSavePricing() {
+    if (!ticket) return;
+    setSaving(true);
+    try {
+      await syncTotals(partsTotalCost, partsTotalPrice, laborNum, depositNum);
+      await loadAll();
+      setFeedback({ type: 'success', text: 'រក្សាទុកតម្លៃ និងជាងទទួលរួចរាល់!' });
+    } catch {
+      setFeedback({ type: 'error', text: 'មិនអាចរក្សាទុកតម្លៃបានទេ' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleChangeStatus(nextStatus: RepairStatus) {
+    if (!ticket) return;
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const updatePayload: Record<string, string | null> = {
+        status: nextStatus,
+        updated_at: now,
+      };
+      if (nextStatus === 'ready') updatePayload.completed_at = now;
+      if (nextStatus === 'picked_up') updatePayload.picked_up_at = now;
+
+      const { error } = await supabase
+        .from('repair_tickets')
+        .update(updatePayload)
+        .eq('id', ticket.id);
+
+      if (error) throw new Error(error.message);
+
+      const label = STATUS_META[nextStatus].label;
+      await supabase.from('repair_logs').insert({
+        ticket_id: ticket.id,
+        status: nextStatus,
+        message: statusNote.trim() || `ប្តូរស្ថានភាពទៅ «${label}»`,
+        created_by: techInput.trim() || 'Staff',
+      });
+
+      if (nextStatus === 'ready' || nextStatus === 'picked_up') {
+        try {
+          const authHeaders = await getStaffAuthHeaders();
+          await fetch('/api/telegram/notify', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+              event: nextStatus === 'ready' ? 'repair_ready' : 'repair_picked_up',
+              title: `${ticket.ticket_no} — ${ticket.brand || ''} ${ticket.model_name}`.trim(),
+              customer: `${ticket.customer_name} (${ticket.customer_phone})`,
+              status: label,
+              totalPrice: grandTotal,
+              balanceDue,
+            }),
+          });
+        } catch {
+          // ignore telegram failure
+        }
+      }
+
+      setStatusNote('');
+      await loadAll();
+      setFeedback({ type: 'success', text: `បានប្តូរស្ថានភាពទៅ «${label}»!` });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការប្តូរស្ថានភាព',
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handlePickAccessory(id: string) {
+    setSelectedAccId(id);
+    const found = accessories.find((a) => a.id === id);
+    if (found) {
+      setPartName(found.name);
+      setPartCost(String(found.cost_price || 0));
+      setPartPrice(String(found.sell_price || 0));
+    }
+  }
+
+  async function handleAddPart(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ticket) return;
+    const cleanName = partName.trim();
+    const qty = Math.max(1, Number(partQty || 1));
+    const unitCost = Number(partCost || 0);
+    const unitPrice = Number(partPrice || 0);
+
+    if (!cleanName) {
+      setFeedback({ type: 'error', text: 'សូមបញ្ចូលឈ្មោះគ្រឿងបន្លាស់' });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const { error } = await supabase.from('repair_parts_used').insert({
+        ticket_id: ticket.id,
+        accessory_id: selectedAccId || null,
+        part_name: cleanName,
+        qty,
+        unit_cost: unitCost,
+        unit_price: unitPrice,
+      });
+      if (error) throw new Error(error.message);
+
+      if (selectedAccId && deductStock) {
+        const found = accessories.find((a) => a.id === selectedAccId);
+        if (found) {
+          const nextQty = Math.max(0, Number(found.stock_qty || 0) - qty);
+          await supabase
+            .from('accessories')
+            .update({ stock_qty: nextQty })
+            .eq('id', selectedAccId);
+        }
+      }
+
+      const nextPartsCost = partsTotalCost + unitCost * qty;
+      const nextPartsPrice = partsTotalPrice + unitPrice * qty;
+      await syncTotals(nextPartsCost, nextPartsPrice);
+
+      await supabase.from('repair_logs').insert({
+        ticket_id: ticket.id,
+        status: ticket.status,
+        message: `បន្ថែមគ្រឿងបន្លាស់: ${cleanName} x${qty} ($${unitPrice * qty})`,
+        created_by: techInput.trim() || 'Staff',
+      });
+
+      setSelectedAccId('');
+      setPartName('');
+      setPartQty('1');
+      setPartCost('');
+      setPartPrice('');
+      await loadAll();
+      setFeedback({ type: 'success', text: `បានបន្ថែម «${cleanName}» រួចរាល់!` });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'មិនអាចបន្ថែមគ្រឿងបន្លាស់បានទេ',
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeletePart(part: RepairPart) {
+    if (!ticket) return;
+    setSaving(true);
+    try {
+      await supabase.from('repair_parts_used').delete().eq('id', part.id);
+      const nextPartsCost = Math.max(
+        0,
+        partsTotalCost - Number(part.unit_cost || 0) * Number(part.qty || 1)
+      );
+      const nextPartsPrice = Math.max(
+        0,
+        partsTotalPrice - Number(part.unit_price || 0) * Number(part.qty || 1)
+      );
+      await syncTotals(nextPartsCost, nextPartsPrice);
+      await loadAll();
+      setFeedback({ type: 'success', text: `បានលុប «${part.part_name}» ចេញពីសំបុត្រ!` });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+        កំពុងផ្ទុកព័ត៌មានសំបុត្រជួសជុល...
+      </div>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center space-y-3">
+        <p className="text-sm font-semibold text-slate-700">រកសំបុត្រជួសជុលនេះមិនឃើញទេ</p>
+        <Link
+          href="/repairs"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1322] px-4 py-2 text-xs font-bold text-[#fceabb]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>ត្រឡប់ទៅបញ្ជីជួសជុល</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const meta = STATUS_META[ticket.status] || STATUS_META.received;
+
+  return (
+    <div className="space-y-6 pb-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold font-mono text-[#0b1322]">{ticket.ticket_no}</h1>
+            <span
+              className={`inline-flex rounded-full border px-3 py-0.5 text-xs font-bold ${meta.badgeClass}`}
+            >
+              {meta.label}
+            </span>
+          </div>
+          <p className="text-sm text-slate-500 flex items-center gap-1.5">
+            <DeviceIcon type={ticket.device_type} />
+            <span>
+              {ticket.brand ? `${ticket.brand} ` : ''}
+              {ticket.model_name} • {ticket.issue_summary}
+            </span>
+          </p>
+        </div>
+
+        <Link
+          href="/repairs"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>ត្រឡប់ទៅបញ្ជីជួសជុល</span>
+        </Link>
+      </div>
+
+      {feedback && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{feedback.text}</span>
+          </div>
+          <button type="button" onClick={() => setFeedback(null)} className="p-1">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+        {/* Left column */}
+        <div className="xl:col-span-2 space-y-5">
+          {/* Customer & Device Info */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#b88b1e]">
+                <User className="h-3.5 w-3.5" />
+                <span>ព័ត៌មានអតិថិជន</span>
+              </p>
+              <p className="font-bold text-[#0b1322]">{ticket.customer_name}</p>
+              <p className="text-slate-600">{ticket.customer_phone}</p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-[#b88b1e]">
+                <Wrench className="h-3.5 w-3.5" />
+                <span>ព័ត៌មានឧបករណ៍</span>
+              </p>
+              <p className="font-semibold text-slate-800">
+                {ticket.brand ? `${ticket.brand} ` : ''}
+                {ticket.model_name} {ticket.color ? `(${ticket.color})` : ''}
+              </p>
+              <p className="text-xs font-mono text-slate-500">
+                IMEI/Serial: {ticket.imei_or_serial || '—'} | Passcode: {ticket.passcode_note || '—'}
+              </p>
+              <p className="text-xs text-slate-500 flex items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5" />
+                  ប្រគល់: {ticket.promised_at || '—'}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  ធានា: {ticket.warranty_days} ថ្ងៃ
+                </span>
+              </p>
+            </div>
+          </section>
+
+          {/* Status Update */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <h2 className="text-sm font-bold text-[#0b1322]">ប្តូរស្ថានភាពជួសជុល</h2>
+            <input
+              type="text"
+              value={statusNote}
+              onChange={(e) => setStatusNote(e.target.value)}
+              placeholder="កំណត់ចំណាំមុនចុចប្តូរស្ថានភាព (ស្រេចចិត្ត)..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
+            />
+            <div className="flex flex-wrap gap-2">
+              {STATUS_ORDER.map((st) => {
+                const active = ticket.status === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={saving || active}
+                    onClick={() => handleChangeStatus(st)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                      active
+                        ? 'border-[#d4af37] bg-[#0b1322] text-[#fceabb]'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-[#d4af37] hover:bg-amber-50/40'
+                    }`}
+                  >
+                    {STATUS_META[st].label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Parts Used */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-[#0b1322]">
+              <Package className="h-4 w-4 text-[#b88b1e]" />
+              <span>គ្រឿងបន្លាស់ដែលប្រើ ({parts.length})</span>
+            </div>
+
+            <form onSubmit={handleAddPart} className="space-y-3 rounded-xl bg-slate-50 p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  value={selectedAccId}
+                  onChange={(e) => handlePickAccessory(e.target.value)}
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                >
+                  <option value="">-- ជ្រើសពីស្តុក accessories (ស្រេចចិត្ត) --</option>
+                  {accessories.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} (ស្តុក: {a.stock_qty} • ${a.sell_price})
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={partName}
+                  onChange={(e) => setPartName(e.target.value)}
+                  placeholder="ឈ្មោះគ្រឿងបន្លាស់ *"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <input
+                  type="number"
+                  min="1"
+                  value={partQty}
+                  onChange={(e) => setPartQty(e.target.value)}
+                  placeholder="ចំនួន"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={partCost}
+                  onChange={(e) => setPartCost(e.target.value)}
+                  placeholder="តម្លៃដើម ($)"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={partPrice}
+                  onChange={(e) => setPartPrice(e.target.value)}
+                  placeholder="តម្លៃគិតភ្ញៀវ ($)"
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={deductStock}
+                    onChange={(e) => setDeductStock(e.target.checked)}
+                    disabled={!selectedAccId}
+                    className="rounded border-slate-300"
+                  />
+                  <span>កាត់ស្តុកពី accessories ស្វ័យប្រវត្តិ</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1322] px-3.5 py-2 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[#d4af37]" />
+                  <span>បន្ថែមគ្រឿង</span>
+                </button>
+              </div>
+            </form>
+
+            {parts.length > 0 && (
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                {parts.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-800">
+                        {p.part_name} × {p.qty}
+                      </p>
+                      <p className="text-slate-400">ដើម: ${Number(p.unit_cost) * p.qty}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-[#0b1322]">
+                        ${(Number(p.unit_price) * p.qty).toLocaleString()}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePart(p)}
+                        className="rounded-lg p-1 text-red-500 hover:bg-red-50"
+                        title="លុប"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Activity Logs */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#0b1322]">
+              <Clock className="h-4 w-4 text-[#b88b1e]" />
+              <span>ប្រវត្តិសកម្មភាព (Logs)</span>
+            </h2>
+            {logs.length === 0 ? (
+              <p className="text-xs text-slate-400">មិនទាន់មានកំណត់ត្រាទេ</p>
+            ) : (
+              <div className="space-y-2.5">
+                {logs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-xl border border-slate-100 bg-slate-50/60 px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between text-slate-500">
+                      <span className="font-bold text-[#0b1322]">
+                        {STATUS_META[log.status as RepairStatus]?.label || log.status}
+                      </span>
+                      <span>{new Date(log.created_at).toLocaleString('km-KH')}</span>
+                    </div>
+                    {log.message && <p className="mt-1 text-slate-700">{log.message}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Right: Pricing Summary */}
+        <aside className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4 xl:sticky xl:top-6">
+          <h2 className="text-sm font-bold text-[#0b1322] border-b border-slate-100 pb-3">
+            សរុបតម្លៃ និងជាងទទួល
+          </h2>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ជាងទទួលបន្ទុក</label>
+              <input
+                type="text"
+                value={techInput}
+                onChange={(e) => setTechInput(e.target.value)}
+                placeholder="ឈ្មោះជាង"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-[#d4af37] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ថ្លៃឈ្នួល ($)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={laborInput}
+                onChange={(e) => setLaborInput(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-[#d4af37] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ប្រាក់កក់ ($)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={depositInput}
+                onChange={(e) => setDepositInput(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-[#d4af37] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/60 p-3.5 text-xs">
+            <div className="flex justify-between text-slate-600">
+              <span>ថ្លៃឈ្នួល:</span>
+              <span className="font-semibold">${laborNum.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-slate-600">
+              <span>គ្រឿងបន្លាស់:</span>
+              <span className="font-semibold">${partsTotalPrice.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-2 font-bold text-[#0b1322]">
+              <span>សរុបត្រូវគិត:</span>
+              <span>${grandTotal.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-emerald-700">
+              <span>បានកក់:</span>
+              <span>-${depositNum.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-2 font-bold text-base text-[#0b1322]">
+              <span>នៅសល់ត្រូវបង់:</span>
+              <span>${balanceDue.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-[11px] text-[#b88b1e] pt-1">
+              <span>ចំណេញប៉ាន់ស្មាន:</span>
+              <span className="font-bold">${profitEstimate.toLocaleString()}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSavePricing}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 py-3 text-sm font-bold text-[#fceabb] hover:bg-slate-800 transition"
+          >
+            <Save className="h-4 w-4 text-[#d4af37]" />
+            <span>រក្សាទុកតម្លៃ</span>
+          </button>
+        </aside>
+      </div>
+    </div>
+  );
+}
