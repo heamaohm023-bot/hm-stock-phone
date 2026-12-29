@@ -31,7 +31,7 @@ const navItems = [
   { href: '/pos', label: 'លក់ចេញ (POS)', icon: ShoppingCart },
   { href: '/stock', label: 'ស្តុក', icon: Smartphone },
   { href: '/stock-in', label: 'ទិញចូល', icon: PlusCircle },
-  { href: '/accessories', label: 'គ្រឿងបន្លាស់', icon: Headphones },
+  { href: '/accessories', label: 'គ្រឿងបន្លាស់ & បរិក្ខារផ្ទះ', icon: Headphones },
   { href: '/repairs', label: 'ជួសជុល', icon: Wrench },
   { href: '/warranty', label: 'ធានា & វិក្កយបត្រ', icon: ShieldCheck },
 ];
