@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 
 type AccessoryStatus = 'in_stock' | 'sold' | 'reserved' | 'warranty';
+type KindFilter = 'ALL' | 'ACCESSORY' | 'APPLIANCE';
 
 interface AccessoryRow {
   id: string;
@@ -105,13 +106,23 @@ function ColorSwatch({ color, colorHex }: { color?: string | null; colorHex?: st
   );
 }
 
-function extractSubcategory(notes?: string | null): string {
-  if (!notes) return 'ទូទៅ';
-  const match = notes
-    .split('|')
-    .map((s) => s.trim())
-    .find((p) => p.startsWith('ប្រភេទ:'));
-  return match ? match.replace('ប្រភេទ:', '').trim() : 'ទូទៅ';
+function isApplianceItem(item: AccessoryRow): boolean {
+  const cat = (item.category || '').trim().toLowerCase();
+  if (cat === 'home_appliance' || cat === 'appliance' || cat === 'appliances') {
+    return true;
+  }
+  return (item.notes || '').includes('ប្រភេទ:');
+}
+
+function extractSubcategory(item: AccessoryRow): string {
+  if (item.notes) {
+    const match = item.notes
+      .split('|')
+      .map((s) => s.trim())
+      .find((p) => p.startsWith('ប្រភេទ:'));
+    if (match) return match.replace('ប្រភេទ:', '').trim();
+  }
+  return isApplianceItem(item) ? 'គ្រឿងបរិក្ខារផ្ទះ' : 'គ្រឿងបន្លាស់';
 }
 
 function formatSupabaseError(err: unknown, fallback: string): string {
@@ -130,6 +141,7 @@ export default function AccessoriesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [kindFilter, setKindFilter] = useState<KindFilter>('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -149,7 +161,7 @@ export default function AccessoriesPage() {
     } catch (err: unknown) {
       setBanner({
         type: 'error',
-        text: formatSupabaseError(err, 'មិនអាចទាញបញ្ជីគ្រឿងបរិក្ខារផ្ទះបានទេ'),
+        text: formatSupabaseError(err, 'មិនអាចទាញបញ្ជីគ្រឿងបន្លាស់ និងគ្រឿងបរិក្ខារផ្ទះបានទេ'),
       });
     } finally {
       setLoading(false);
@@ -163,7 +175,7 @@ export default function AccessoriesPage() {
   const subcategories = useMemo(() => {
     const set = new Set<string>();
     for (const item of items) {
-      set.add(extractSubcategory(item.notes));
+      set.add(extractSubcategory(item));
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [items]);
@@ -192,10 +204,14 @@ export default function AccessoriesPage() {
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
+      const isAppliance = isApplianceItem(item);
+      if (kindFilter === 'APPLIANCE' && !isAppliance) return false;
+      if (kindFilter === 'ACCESSORY' && isAppliance) return false;
+
       const qty = Math.max(0, Number(item.stock_qty ?? 0));
       if (lowStockOnly && qty > 2) return false;
 
-      const sub = extractSubcategory(item.notes);
+      const sub = extractSubcategory(item);
       if (categoryFilter !== 'ALL' && sub !== categoryFilter) return false;
 
       if (!q) return true;
@@ -210,7 +226,7 @@ export default function AccessoriesPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [items, search, categoryFilter, lowStockOnly]);
+  }, [items, search, kindFilter, categoryFilter, lowStockOnly]);
 
   async function handleQuickSellOne(item: AccessoryRow) {
     const currentQty = Math.max(0, Number(item.stock_qty ?? 0));
@@ -292,7 +308,7 @@ export default function AccessoriesPage() {
   }
 
   async function handleDelete(item: AccessoryRow) {
-    if (!window.confirm(`លុប «${item.name}» ចេញពីគ្រឿងបរិក្ខារផ្ទះមែនទេ?`)) return;
+    if (!window.confirm(`លុប «${item.name}» ចេញពីបញ្ជីមែនទេ?`)) return;
 
     setBusyId(item.id);
     setBanner(null);
@@ -318,7 +334,9 @@ export default function AccessoriesPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-[#0b1322]">គ្រឿងបរិក្ខារផ្ទះ (Appliances)</h1>
+          <h1 className="text-2xl font-bold text-[#0b1322]">
+            គ្រឿងបន្លាស់ និងគ្រឿងបរិក្ខារផ្ទះ
+          </h1>
           <p className="text-sm text-slate-500">
             គ្រប់គ្រងស្តុក SKU ពណ៌ និងការកាត់ស្តុករហ័សសម្រាប់ ហាង ហ៊ា ម៉ៅ
           </p>
@@ -340,7 +358,7 @@ export default function AccessoriesPage() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1322] border border-[#d4af37]/60 px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shadow-xs"
           >
             <Plus className="h-4 w-4 text-[#d4af37]" />
-            <span>បន្ថែមគ្រឿងផ្ទះ</span>
+            <span>បន្ថែមគ្រឿងបន្លាស់ / គ្រឿងផ្ទះ</span>
           </Link>
         </div>
       </div>
@@ -420,15 +438,40 @@ export default function AccessoriesPage() {
 
       {/* Filters */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        <div className="relative flex-1">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="ស្វែងរកតាមឈ្មោះ, SKU, ម៉ាក ឬពណ៌..."
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
-          />
+        <div className="flex flex-col sm:flex-row gap-3 flex-1">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 shrink-0">
+            {(
+              [
+                ['ALL', 'ទាំងអស់'],
+                ['ACCESSORY', 'គ្រឿងបន្លាស់'],
+                ['APPLIANCE', 'គ្រឿងបរិក្ខារផ្ទះ'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setKindFilter(key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  kindFilter === key
+                    ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
+                    : 'text-slate-600 hover:text-[#0b1322]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ស្វែងរកតាមឈ្មោះ, SKU, ម៉ាក ឬពណ៌..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-10 pr-4 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -464,7 +507,7 @@ export default function AccessoriesPage() {
       <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
           <span className="text-sm font-bold text-[#0b1322]">
-            បញ្ជីគ្រឿងបរិក្ខារផ្ទះ ({filteredItems.length} មុខ)
+            បញ្ជីគ្រឿងបន្លាស់ និងគ្រឿងបរិក្ខារផ្ទះ ({filteredItems.length} មុខ)
           </span>
         </div>
 
@@ -472,7 +515,7 @@ export default function AccessoriesPage() {
           <div className="p-12 text-center text-sm text-slate-500">កំពុងផ្ទុកបញ្ជី...</div>
         ) : filteredItems.length === 0 ? (
           <div className="p-12 text-center text-sm text-slate-500">
-            មិនមានទិន្នន័យគ្រឿងបរិក្ខារផ្ទះទេ
+            មិនមានទិន្នន័យត្រូវនឹងការស្វែងរកទេ
           </div>
         ) : (
           <>
@@ -497,7 +540,7 @@ export default function AccessoriesPage() {
                     const st = normalizeStatus(item.status);
                     const meta = STATUS_META[st];
                     const isBusy = busyId === item.id;
-                    const sub = extractSubcategory(item.notes);
+                    const sub = extractSubcategory(item);
 
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/60 transition">
@@ -628,7 +671,7 @@ export default function AccessoriesPage() {
                 const st = normalizeStatus(item.status);
                 const meta = STATUS_META[st];
                 const isBusy = busyId === item.id;
-                const sub = extractSubcategory(item.notes);
+                const sub = extractSubcategory(item);
 
                 return (
                   <div key={item.id} className="p-4 space-y-3">
