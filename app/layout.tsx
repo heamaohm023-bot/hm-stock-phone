@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Kantumruy_Pro } from 'next/font/google';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -11,6 +11,7 @@ import {
   Smartphone,
   PlusCircle,
   Headphones,
+  Wrench,
   ShieldCheck,
   Menu,
   X,
@@ -31,15 +32,12 @@ const navItems = [
   { href: '/stock', label: 'ស្តុក', icon: Smartphone },
   { href: '/stock-in', label: 'ទិញចូល', icon: PlusCircle },
   { href: '/accessories', label: 'គ្រឿងបន្លាស់', icon: Headphones },
+  { href: '/repairs', label: 'ជួសជុល', icon: Wrench },
   { href: '/warranty', label: 'ធានា & វិក្កយបត្រ', icon: ShieldCheck },
 ];
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const pathname = usePathname();
+function RootLayoutInner({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || '';
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -189,6 +187,106 @@ export default function RootLayout({
 
   const showShellChrome = !isLoginPage && !isShopPage && isAuthenticated;
 
+  if (checkingAuth && !isPublicRoute) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9]">
+        <div className="flex items-center gap-2.5 rounded-2xl bg-white border border-slate-200 px-5 py-3.5 text-sm font-semibold text-[#0b1322] shadow-xs">
+          <Loader2 className="h-4 w-4 animate-spin text-[#d4af37]" />
+          <span>កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated && !isPublicRoute) {
+    return null;
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col md:flex-row">
+      {/* Mobile Top Bar */}
+      {showShellChrome && (
+        <header className="sticky top-0 z-40 flex md:hidden items-center justify-between bg-[#0b1322] text-white px-4 py-3 border-b border-slate-800/70">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo.jpg"
+              alt="HM Phone Shop Logo"
+              className="h-9 w-9 object-contain shrink-0 mix-blend-lighten"
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-bold leading-tight bg-gradient-to-b from-[#fceabb] via-[#d4af37] to-[#9a6f1d] bg-clip-text text-transparent truncate">
+                ហាង ហ៊ា ម៉ៅ
+              </p>
+              <p className="text-[10px] text-[#c5a059]">HM Phone Shop</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-label="បើក ឬបិទម៉ឺនុយ"
+            className="inline-flex items-center justify-center rounded-xl border border-[#d4af37]/40 bg-slate-900/70 p-2 text-[#f0cf65] hover:bg-slate-800 transition"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </header>
+      )}
+
+      {/* Mobile Drawer Sidebar */}
+      {showShellChrome && mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[82vw] bg-[#0b1322] text-white flex flex-col border-r border-slate-800/60 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="បិទម៉ឺនុយ"
+              className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            {renderNavContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Desktop Sidebar */}
+      {showShellChrome && (
+        <aside className="hidden md:flex w-64 shrink-0 bg-[#0b1322] text-white flex-col border-r border-slate-800/60">
+          {renderNavContent()}
+        </aside>
+      )}
+
+      {/* Main Content */}
+      <main
+        className={
+          isShopPage
+            ? 'min-w-0 flex-1 overflow-x-hidden'
+            : 'min-w-0 flex-1 p-4 sm:p-6 md:p-8 overflow-x-hidden'
+        }
+      >
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+              កំពុងផ្ទុក...
+            </div>
+          }
+        >
+          {children}
+        </Suspense>
+      </main>
+    </div>
+  );
+}
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="km" className={kantumruy.variable}>
       <head>
@@ -207,84 +305,21 @@ export default function RootLayout({
         <meta property="og:image" content="/logo.jpg" />
         <meta property="og:type" content="website" />
       </head>
-      <body className={`${kantumruy.className} bg-[#f4f6f9] text-slate-900 antialiased overflow-x-hidden`}>
-        {checkingAuth && !isPublicRoute ? (
-          <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9]">
-            <div className="flex items-center gap-2.5 rounded-2xl bg-white border border-slate-200 px-5 py-3.5 text-sm font-semibold text-[#0b1322] shadow-xs">
-              <Loader2 className="h-4 w-4 animate-spin text-[#d4af37]" />
-              <span>កំពុងផ្ទៀងផ្ទាត់សិទ្ធិ...</span>
-            </div>
-          </div>
-        ) : !isAuthenticated && !isPublicRoute ? null : (
-          <div className="min-h-screen flex flex-col md:flex-row">
-            {/* Mobile Top Bar */}
-            {showShellChrome && (
-              <header className="sticky top-0 z-40 flex md:hidden items-center justify-between bg-[#0b1322] text-white px-4 py-3 border-b border-slate-800/70">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src="/logo.jpg"
-                    alt="HM Phone Shop Logo"
-                    className="h-9 w-9 object-contain shrink-0 mix-blend-lighten"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold leading-tight bg-gradient-to-b from-[#fceabb] via-[#d4af37] to-[#9a6f1d] bg-clip-text text-transparent truncate">
-                      ហាង ហ៊ា ម៉ៅ
-                    </p>
-                    <p className="text-[10px] text-[#c5a059]">HM Phone Shop</p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen((prev) => !prev)}
-                  aria-label="បើក ឬបិទម៉ឺនុយ"
-                  className="inline-flex items-center justify-center rounded-xl border border-[#d4af37]/40 bg-slate-900/70 p-2 text-[#f0cf65] hover:bg-slate-800 transition"
-                >
-                  {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-                </button>
-              </header>
-            )}
-
-            {/* Mobile Drawer Sidebar */}
-            {showShellChrome && mobileMenuOpen && (
-              <div className="fixed inset-0 z-50 flex md:hidden">
-                <div
-                  className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
-                  onClick={() => setMobileMenuOpen(false)}
-                />
-                <aside className="relative z-10 w-72 max-w-[82vw] bg-[#0b1322] text-white flex flex-col border-r border-slate-800/60 shadow-2xl">
-                  <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(false)}
-                    aria-label="បិទម៉ឺនុយ"
-                    className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                  {renderNavContent()}
-                </aside>
+      <body
+        className={`${kantumruy.className} bg-[#f4f6f9] text-slate-900 antialiased overflow-x-hidden`}
+      >
+        <Suspense
+          fallback={
+            <div className="min-h-screen flex items-center justify-center bg-[#f4f6f9]">
+              <div className="flex items-center gap-2.5 rounded-2xl bg-white border border-slate-200 px-5 py-3.5 text-sm font-semibold text-[#0b1322] shadow-xs">
+                <Loader2 className="h-4 w-4 animate-spin text-[#d4af37]" />
+                <span>កំពុងផ្ទុក...</span>
               </div>
-            )}
-
-            {/* Desktop Sidebar */}
-            {showShellChrome && (
-              <aside className="hidden md:flex w-64 shrink-0 bg-[#0b1322] text-white flex-col border-r border-slate-800/60">
-                {renderNavContent()}
-              </aside>
-            )}
-
-            {/* Main Content */}
-            <main
-              className={
-                isShopPage
-                  ? 'min-w-0 flex-1 overflow-x-hidden'
-                  : 'min-w-0 flex-1 p-4 sm:p-6 md:p-8 overflow-x-hidden'
-              }
-            >
-              {children}
-            </main>
-          </div>
-        )}
+            </div>
+          }
+        >
+          <RootLayoutInner>{children}</RootLayoutInner>
+        </Suspense>
       </body>
     </html>
   );
