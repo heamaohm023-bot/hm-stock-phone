@@ -23,6 +23,7 @@ import {
   Pencil,
   Plus,
   Plug,
+  Wand2,
 } from 'lucide-react';
 
 interface PhoneModelOption {
@@ -32,7 +33,7 @@ interface PhoneModelOption {
 }
 
 type StockItemKind = 'phone' | 'appliance';
-type ColorGroup = 'all' | 'apple' | 'samsung' | 'android';
+type ColorGroup = 'appliance' | 'all' | 'apple' | 'samsung' | 'android';
 type AccessoryStatus = 'in_stock' | 'sold' | 'reserved' | 'warranty';
 
 interface QuickColorOption {
@@ -50,7 +51,28 @@ const SUPPLIERS = [
   'ផ្សេងៗ',
 ];
 
+const APPLIANCE_SUBCATEGORIES = [
+  'កង្ហារ',
+  'កំសៀវដាំទឹក',
+  'ម៉ាស៊ីនបូមធូលី',
+  'ឆ្នាំងបញ្ចុះកម្ដៅ',
+  'ម៉ាស៊ីនឆុងកាហ្វេ',
+  'ផ្សេងៗ',
+];
+
+const WARRANTY_OPTIONS = ['គ្មានធានា', '3 ខែ', '6 ខែ', '12 ខែ', '24 ខែ'];
+
 const QUICK_COLORS: QuickColorOption[] = [
+  // Home Appliances
+  { label: 'White', dot: 'bg-white border border-slate-300', hex: '#FFFFFF', groups: ['appliance'] },
+  { label: 'Matte Black', dot: 'bg-neutral-900', hex: '#171717', groups: ['appliance'] },
+  { label: 'Stainless Steel', dot: 'bg-slate-400', hex: '#94A3B8', groups: ['appliance'] },
+  { label: 'Cream', dot: 'bg-orange-50 border border-slate-300', hex: '#FFF7ED', groups: ['appliance'] },
+  { label: 'Grey', dot: 'bg-slate-500', hex: '#64748B', groups: ['appliance'] },
+  { label: 'Champagne Gold', dot: 'bg-amber-300', hex: '#FCD34D', groups: ['appliance'] },
+  { label: 'Mint Green', dot: 'bg-emerald-300', hex: '#6EE7B7', groups: ['appliance'] },
+  { label: 'Navy', dot: 'bg-blue-900', hex: '#1E3A8A', groups: ['appliance'] },
+
   // Apple / iPhone
   { label: 'Burgundy', dot: 'bg-rose-900', hex: '#6E1D33', groups: ['apple'] },
   { label: 'Natural Titanium', dot: 'bg-stone-400', hex: '#A8A29E', groups: ['apple'] },
@@ -95,21 +117,22 @@ const QUICK_COLORS: QuickColorOption[] = [
 ];
 
 const POPULAR_COLOR_LABELS = [
+  'White',
+  'Matte Black',
+  'Stainless Steel',
   'Burgundy',
   'Natural Titanium',
   'Desert Titanium',
   'Space Black',
   'Titanium Gray',
-  'Titanium Violet',
   'Starry Blue',
   'Aurora Green',
   'Black',
-  'White',
   'Silver',
-  'Pink',
 ];
 
 const COLOR_TABS: { id: ColorGroup; label: string }[] = [
+  { id: 'appliance', label: 'គ្រឿងផ្ទះ' },
   { id: 'apple', label: 'Apple' },
   { id: 'samsung', label: 'Samsung' },
   { id: 'android', label: 'Android' },
@@ -132,10 +155,20 @@ const PRESET_IMAGES = [
 ];
 
 function parseCombinedNotes(raw?: string | null) {
-  if (!raw) return { supplier: SUPPLIERS[0], purchaseDate: '', notes: '' };
+  if (!raw) {
+    return {
+      supplier: SUPPLIERS[0],
+      purchaseDate: '',
+      applianceType: APPLIANCE_SUBCATEGORIES[0],
+      warranty: WARRANTY_OPTIONS[2],
+      notes: '',
+    };
+  }
   const parts = raw.split(' | ').map((s) => s.trim());
   let supplier = SUPPLIERS[0];
   let purchaseDate = '';
+  let applianceType = APPLIANCE_SUBCATEGORIES[0];
+  let warranty = WARRANTY_OPTIONS[2];
   const extra: string[] = [];
 
   for (const part of parts) {
@@ -144,12 +177,16 @@ function parseCombinedNotes(raw?: string | null) {
       if (SUPPLIERS.includes(val)) supplier = val;
     } else if (part.startsWith('កាលបរិច្ឆេទទិញ:')) {
       purchaseDate = part.replace('កាលបរិច្ឆេទទិញ:', '').trim();
+    } else if (part.startsWith('ប្រភេទ:')) {
+      applianceType = part.replace('ប្រភេទ:', '').trim() || APPLIANCE_SUBCATEGORIES[0];
+    } else if (part.startsWith('ធានា:')) {
+      warranty = part.replace('ធានា:', '').trim() || WARRANTY_OPTIONS[2];
     } else if (part) {
       extra.push(part);
     }
   }
 
-  return { supplier, purchaseDate, notes: extra.join(' | ') };
+  return { supplier, purchaseDate, applianceType, warranty, notes: extra.join(' | ') };
 }
 
 function normalizeAccessoryStatus(raw?: string | null): AccessoryStatus {
@@ -158,6 +195,21 @@ function normalizeAccessoryStatus(raw?: string | null): AccessoryStatus {
   if (val === 'reserved' || val === 'pending' || val === 'hold') return 'reserved';
   if (val === 'warranty') return 'warranty';
   return 'in_stock';
+}
+
+function generateSkuCode(brand: string, subType: string) {
+  const b = (brand || 'HM')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 3)
+    .padEnd(3, 'X');
+  const t = (subType || 'APP')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()
+    .slice(0, 3)
+    .padEnd(3, 'A');
+  const rnd = Math.floor(1000 + Math.random() * 9000);
+  return `${b}-${t}-${rnd}`;
 }
 
 async function getStaffAuthHeaders(): Promise<HeadersInit> {
@@ -176,21 +228,27 @@ function StockInContent() {
   const queryKind = searchParams.get('type')?.trim().toLowerCase();
   const isEditMode = Boolean(editId);
 
-  const [itemKind, setItemKind] = useState<StockItemKind>(
-    queryKind === 'appliance' || queryKind === 'accessory' ? 'appliance' : 'phone'
-  );
+  const initialKind: StockItemKind =
+    queryKind === 'appliance' || queryKind === 'accessory' ? 'appliance' : 'phone';
+
+  const [itemKind, setItemKind] = useState<StockItemKind>(initialKind);
   const isAppliance = itemKind === 'appliance';
 
   const [models, setModels] = useState<PhoneModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('');
-  const [brand, setBrand] = useState('Apple');
+  const [brand, setBrand] = useState(initialKind === 'appliance' ? 'HM' : 'Apple');
   const [modelName, setModelName] = useState('');
+  const [sku, setSku] = useState('');
+  const [applianceType, setApplianceType] = useState(APPLIANCE_SUBCATEGORIES[0]);
+  const [warranty, setWarranty] = useState(WARRANTY_OPTIONS[2]);
   const [imei, setImei] = useState('');
   const [storage, setStorage] = useState('256GB');
   const [stockQty, setStockQty] = useState('1');
   const [color, setColor] = useState('');
   const [colorHex, setColorHex] = useState('#CBD5E1');
-  const [colorGroup, setColorGroup] = useState<ColorGroup>('apple');
+  const [colorGroup, setColorGroup] = useState<ColorGroup>(
+    initialKind === 'appliance' ? 'appliance' : 'apple'
+  );
   const [condition, setCondition] = useState('ថ្មី (New)');
   const [batteryHealth, setBatteryHealth] = useState('100');
   const [costPrice, setCostPrice] = useState('');
@@ -240,7 +298,7 @@ function StockInContent() {
           const { data, error } = await supabase
             .from('accessories')
             .select(
-              'id, name, brand, color, color_hex, cost_price, sell_price, stock_qty, status, image_url, notes'
+              'id, sku, name, brand, color, color_hex, cost_price, sell_price, stock_qty, status, image_url, notes'
             )
             .eq('id', editId)
             .single();
@@ -250,6 +308,7 @@ function StockInContent() {
 
           setBrand(data.brand || 'HM');
           setModelName(data.name || '');
+          setSku(data.sku || '');
           setStockQty(data.stock_qty != null ? String(data.stock_qty) : '1');
           const loadedColor = data.color && data.color !== '-' ? data.color : '';
           setColor(loadedColor);
@@ -257,6 +316,7 @@ function StockInContent() {
             (c) => c.label.toLowerCase() === loadedColor.trim().toLowerCase()
           );
           setColorHex(data.color_hex || matched?.hex || '#CBD5E1');
+          setColorGroup('appliance');
           setCostPrice(data.cost_price != null ? String(data.cost_price) : '');
           setSellPrice(data.sell_price != null ? String(data.sell_price) : '');
           setStatus(normalizeAccessoryStatus(data.status));
@@ -266,6 +326,8 @@ function StockInContent() {
           const parsed = parseCombinedNotes(data.notes);
           setSupplier(parsed.supplier);
           setPurchaseDate(parsed.purchaseDate || new Date().toISOString().slice(0, 10));
+          setApplianceType(parsed.applianceType);
+          setWarranty(parsed.warranty);
           setNotes(parsed.notes);
           return;
         }
@@ -331,11 +393,17 @@ function StockInContent() {
   function handleSwitchKind(nextKind: StockItemKind) {
     setItemKind(nextKind);
     setFeedback(null);
+    setColor('');
+    setColorHex('#CBD5E1');
     if (nextKind === 'appliance') {
-      if (brand === 'Apple') setBrand('HM');
+      setBrand('HM');
       setImei('');
-    } else if (brand === 'HM') {
+      setColorGroup('appliance');
+      if (!sku) setSku(generateSkuCode('HM', applianceType));
+    } else {
       setBrand('Apple');
+      setSku('');
+      setColorGroup('apple');
     }
   }
 
@@ -358,6 +426,11 @@ function StockInContent() {
     if (matched) {
       setColorHex(matched.hex);
     }
+  }
+
+  function adjustQty(delta: number) {
+    const next = Math.max(1, (Number(stockQty) || 1) + delta);
+    setStockQty(String(next));
   }
 
   function toggleQuickNote(noteText: string) {
@@ -415,12 +488,13 @@ function StockInContent() {
     setSelectedModelId('');
     setBrand(isAppliance ? 'HM' : 'Apple');
     setModelName('');
+    setSku(isAppliance ? generateSkuCode('HM', applianceType) : '');
     setImei('');
     setStorage('256GB');
     setStockQty('1');
     setColor('');
     setColorHex('#CBD5E1');
-    setColorGroup('apple');
+    setColorGroup(isAppliance ? 'appliance' : 'apple');
     setCondition('ថ្មី (New)');
     setBatteryHealth('100');
     setCostPrice('');
@@ -441,6 +515,8 @@ function StockInContent() {
   const costNum = Number(costPrice || 0);
   const sellNum = Number(sellPrice || 0);
   const qtyNum = Math.max(1, Number(stockQty || 1));
+  const totalCostBatch = costNum * qtyNum;
+  const totalSellBatch = sellNum * qtyNum;
   const hasBothPrices = costPrice !== '' && sellPrice !== '';
   const profitEstimate = sellNum - costNum;
   const marginPct = costNum > 0 ? ((profitEstimate / costNum) * 100).toFixed(1) : null;
@@ -473,6 +549,8 @@ function StockInContent() {
     setSaving(true);
     try {
       const combinedNotes = [
+        isAppliance ? `ប្រភេទ: ${applianceType}` : '',
+        isAppliance ? `ធានា: ${warranty}` : '',
         supplier ? `ប្រភព: ${supplier}` : '',
         purchaseDate ? `កាលបរិច្ឆេទទិញ: ${purchaseDate}` : '',
         notes.trim(),
@@ -482,7 +560,9 @@ function StockInContent() {
 
       if (isAppliance) {
         const normalizedStatus = normalizeAccessoryStatus(status);
+        const cleanSku = sku.trim() || generateSkuCode(cleanBrand || 'HM', applianceType);
         const appliancePayload = {
+          sku: cleanSku,
           name: cleanModel,
           brand: cleanBrand || 'HM',
           category: 'home_appliance',
@@ -522,12 +602,12 @@ function StockInContent() {
             body: JSON.stringify({
               event: 'stock_in',
               title: `${cleanBrand || 'HM'} ${cleanModel}`,
-              category: 'គ្រឿងបរិក្ខារផ្ទះ',
+              category: `គ្រឿងបរិក្ខារផ្ទះ (${applianceType})`,
               color: color.trim() || '-',
               quantity: qtyNum,
               costPrice: costNum,
               sellPrice: sellNum,
-              notes: combinedNotes || undefined,
+              notes: `SKU: ${cleanSku} | ធានា: ${warranty}${combinedNotes ? ` | ${combinedNotes}` : ''}`,
             }),
           });
         } catch {
@@ -536,12 +616,13 @@ function StockInContent() {
 
         setFeedback({
           type: 'success',
-          text: `រក្សាទុក «${cleanModel}» (${qtyNum} គ្រឿង) ចូលស្តុករួចរាល់!`,
+          text: `រក្សាទុក «${cleanModel}» (${qtyNum} គ្រឿង • SKU: ${cleanSku}) ចូលស្តុករួចរាល់!`,
         });
 
         setNotes('');
         if (!keepBatchInfo) {
           setModelName('');
+          setSku(generateSkuCode(cleanBrand || 'HM', applianceType));
           setStockQty('1');
           setColor('');
           setColorHex('#CBD5E1');
@@ -549,6 +630,10 @@ function StockInContent() {
           setSellPrice('');
           setImageUrl('');
           setImageBroken(false);
+        } else {
+          setSku(generateSkuCode(cleanBrand || 'HM', applianceType));
+          setColor('');
+          setColorHex('#CBD5E1');
         }
         return;
       }
@@ -709,7 +794,7 @@ function StockInContent() {
           </div>
           <p className="text-sm text-slate-500">
             {isAppliance
-              ? 'បញ្ចូល ឬកែប្រែគ្រឿងបរិក្ខារផ្ទះ (ចំនួន ពណ៌ រូបភាព និងតម្លៃ) សម្រាប់ ហាង ហ៊ា ម៉ៅ'
+              ? 'បញ្ចូល ឬកែប្រែគ្រឿងបរិក្ខារផ្ទះ (SKU, ចំនួន, ធានា, ពណ៌ និងតម្លៃ) សម្រាប់ ហាង ហ៊ា ម៉ៅ'
               : isEditMode
               ? 'កែប្រែពណ៌ រូបភាព តម្លៃ ឬស្ថានភាពទូរស័ព្ទដែលមានស្រាប់នៅក្នុងកន្លែងតែមួយ'
               : 'បញ្ចូលទូរស័ព្ទថ្មី ប្រភពផ្គត់ផ្គង់ រូបភាព និងលេខ IMEI សម្រាប់ ហាង ហ៊ា ម៉ៅ'}
@@ -717,7 +802,6 @@ function StockInContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Kind Switcher */}
           <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
             <button
               type="button"
@@ -797,7 +881,7 @@ function StockInContent() {
         <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
           {/* Left: Main Form */}
           <div className="xl:col-span-2 space-y-5">
-            {/* Card 1: Model / Appliance & IMEI */}
+            {/* Card 1 */}
             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0b1322]">
@@ -849,13 +933,76 @@ function StockInContent() {
                       setSelectedModelId('');
                       setModelName(e.target.value);
                     }}
-                    placeholder={isAppliance ? 'ឧ. កំសៀវដាំទឹក / កង្ហារបញ្ចុះកម្ដៅ' : 'ឧ. iPhone 18 Pro Max'}
+                    placeholder={
+                      isAppliance
+                        ? 'ឧ. កំសៀវដាំទឹក / កង្ហារបញ្ចុះកម្ដៅ'
+                        : 'ឧ. iPhone 18 Pro Max'
+                    }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
                   />
                 </div>
               </div>
 
-              {!isAppliance && (
+              {isAppliance ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ប្រភេទរង (Category)
+                    </label>
+                    <select
+                      value={applianceType}
+                      onChange={(e) => setApplianceType(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    >
+                      {APPLIANCE_SUBCATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      កូដ SKU / Barcode
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={sku}
+                        onChange={(e) => setSku(e.target.value)}
+                        placeholder="HM-FAN-1024"
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/40 px-3 py-2.5 text-xs font-mono focus:bg-white focus:border-[#d4af37] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSku(generateSkuCode(brand, applianceType))}
+                        title="បង្កើត SKU ស្វ័យប្រវត្តិ"
+                        className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 hover:bg-amber-50 hover:border-[#d4af37]/60 transition shrink-0"
+                      >
+                        <Wand2 className="h-4 w-4 text-[#b88b1e]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ធានា (Warranty)
+                    </label>
+                    <select
+                      value={warranty}
+                      onChange={(e) => setWarranty(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    >
+                      {WARRANTY_OPTIONS.map((w) => (
+                        <option key={w} value={w}>
+                          {w}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ) : (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     លេខ IMEI *
@@ -882,17 +1029,29 @@ function StockInContent() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {isAppliance ? (
-                  <div>
+                  <div className="col-span-2 sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       ចំនួន (Qty) *
                     </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={stockQty}
-                      onChange={(e) => setStockQty(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="1"
+                        value={stockQty}
+                        onChange={(e) => setStockQty(e.target.value)}
+                        className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold focus:border-[#d4af37] focus:outline-none"
+                      />
+                      {[1, 5, 10].map((inc) => (
+                        <button
+                          key={inc}
+                          type="button"
+                          onClick={() => adjustQty(inc)}
+                          className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-amber-50 hover:border-[#d4af37]/60 transition"
+                        >
+                          +{inc}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <div>
@@ -912,7 +1071,7 @@ function StockInContent() {
                   </div>
                 )}
 
-                <div className="col-span-2 sm:col-span-1">
+                <div className="col-span-2 sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     ពណ៌ (Color)
                   </label>
@@ -922,7 +1081,7 @@ function StockInContent() {
                       list="color-suggestions"
                       value={color}
                       onChange={(e) => handleColorTextChange(e.target.value)}
-                      placeholder="Burgundy, Silver"
+                      placeholder={isAppliance ? 'White, Matte Black' : 'Burgundy, Silver'}
                       className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                     />
                     <input
@@ -978,7 +1137,7 @@ function StockInContent() {
               <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-[#0b1322]">ជ្រើសពណ៌តាមម៉ាក</span>
+                    <span className="text-xs font-bold text-[#0b1322]">ជ្រើសពណ៌តាមប្រភេទ</span>
                     {color && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4af37]/20 border border-[#d4af37]/60 px-2 py-0.5 text-[10px] font-bold text-[#7a5410]">
                         <span
@@ -990,7 +1149,7 @@ function StockInContent() {
                     )}
                   </div>
 
-                  <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5">
+                  <div className="inline-flex flex-wrap rounded-xl bg-slate-200/70 p-0.5">
                     {COLOR_TABS.map((tab) => {
                       const active = colorGroup === tab.id;
                       return (
@@ -1016,7 +1175,7 @@ function StockInContent() {
                     const active = color.toLowerCase() === c.label.toLowerCase();
                     return (
                       <button
-                        key={c.label}
+                        key={`${c.groups[0]}-${c.label}`}
                         type="button"
                         onClick={() => {
                           setColor(c.label);
@@ -1278,7 +1437,7 @@ function StockInContent() {
                 មើលជាមុន (Preview)
               </span>
               <span className="rounded-full bg-[#0b1322] px-2.5 py-0.5 text-[10px] font-semibold text-[#fceabb]">
-                {isAppliance ? 'គ្រឿងបរិក្ខារផ្ទះ' : condition}
+                {isAppliance ? `${applianceType} • ${warranty}` : condition}
               </span>
             </div>
 
@@ -1318,23 +1477,37 @@ function StockInContent() {
                     </>
                   )}
                 </p>
-                {!isAppliance && (
-                  <p className="text-[11px] font-mono text-slate-400 truncate">
-                    IMEI: {imei || '—'}
-                  </p>
-                )}
+                <p className="text-[11px] font-mono text-slate-400 truncate">
+                  {isAppliance ? `SKU: ${sku || 'Auto'}` : `IMEI: ${imei || '—'}`}
+                </p>
               </div>
             </div>
 
             <div className="space-y-2 rounded-xl border border-slate-100 p-3.5 text-xs">
               <div className="flex justify-between text-slate-500">
-                <span>តម្លៃទិញចូល:</span>
+                <span>តម្លៃទិញចូល (១ គ្រឿង):</span>
                 <span className="font-semibold text-slate-800">${costNum.toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-slate-500">
-                <span>តម្លៃលក់:</span>
+                <span>តម្លៃលក់ (១ គ្រឿង):</span>
                 <span className="font-bold text-emerald-600">${sellNum.toLocaleString()}</span>
               </div>
+              {isAppliance && qtyNum > 1 && (
+                <>
+                  <div className="flex justify-between border-t border-slate-100 pt-2 text-slate-600">
+                    <span>តម្លៃដើមសរុប ({qtyNum}):</span>
+                    <span className="font-semibold text-[#0b1322]">
+                      ${totalCostBatch.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>តម្លៃលក់សរុប ({qtyNum}):</span>
+                    <span className="font-bold text-emerald-700">
+                      ${totalSellBatch.toLocaleString()}
+                    </span>
+                  </div>
+                </>
+              )}
               {hasBothPrices && (
                 <div className="flex justify-between border-t border-slate-100 pt-2 font-semibold">
                   <span className="text-slate-600">ប្រាក់ចំណេញប៉ាន់ស្មាន:</span>
