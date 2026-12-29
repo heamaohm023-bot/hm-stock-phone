@@ -25,6 +25,8 @@ import {
   Plug,
   Wand2,
   Headphones,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 
 interface PhoneModelOption {
@@ -363,6 +365,76 @@ async function getStaffAuthHeaders(): Promise<HeadersInit> {
   };
 }
 
+function GroupedCategoryDropdown({
+  label,
+  value,
+  groups,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  groups: ReadonlyArray<{ group: string; items: readonly string[] }>;
+  onChange: (val: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="relative">
+      <label className="block text-xs font-semibold text-slate-700 mb-1.5">{label}</label>
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-sm text-slate-800 hover:border-[#d4af37] focus:border-[#d4af37] focus:outline-none transition"
+      >
+        <span className="truncate">{value}</span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 right-0 z-20 mt-1.5 min-w-[290px] max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+            {groups.map((grp) => (
+              <div key={grp.group} className="mb-2 last:mb-0">
+                <div className="mb-1 rounded-md border-l-2 border-[#d4af37] bg-amber-50/90 px-2.5 py-1.5 text-[11px] font-bold text-[#0b1322]">
+                  {grp.group}
+                </div>
+                <div className="space-y-0.5">
+                  {grp.items.map((item) => {
+                    const selected = value === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          onChange(item);
+                          setOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition ${
+                          selected
+                            ? 'bg-[#0b1322] font-semibold text-[#fceabb]'
+                            : 'text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span className="truncate">{item}</span>
+                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#d4af37]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function StockInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -656,7 +728,13 @@ function StockInContent() {
     setSelectedModelId('');
     setBrand(isAppliance ? 'HM' : 'Apple');
     setModelName('');
-    setSku(isAppliance ? generateSkuCode('HM', 'APP') : isAccessory ? generateSkuCode('Apple', 'ACC') : '');
+    setSku(
+      isAppliance
+        ? generateSkuCode('HM', 'APP')
+        : isAccessory
+        ? generateSkuCode('Apple', 'ACC')
+        : ''
+    );
     setImei('');
     setStorage('256GB');
     setStockQty('1');
@@ -1166,26 +1244,12 @@ function StockInContent() {
 
               {isAppliance ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      ប្រភេទរង (Category)
-                    </label>
-                    <select
-                      value={applianceType}
-                      onChange={(e) => setApplianceType(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                    >
-                      {APPLIANCE_SUBCATEGORY_GROUPS.map((grp) => (
-                        <optgroup key={grp.group} label={grp.group}>
-                          {grp.items.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </div>
+                  <GroupedCategoryDropdown
+                    label="ប្រភេទរង (Category)"
+                    value={applianceType}
+                    groups={APPLIANCE_SUBCATEGORY_GROUPS}
+                    onChange={setApplianceType}
+                  />
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -1229,26 +1293,12 @@ function StockInContent() {
                 </div>
               ) : isAccessory ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      ប្រភេទគ្រឿងបន្លាស់
-                    </label>
-                    <select
-                      value={accessoryType}
-                      onChange={(e) => setAccessoryType(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                    >
-                      {ACCESSORY_SUBCATEGORY_GROUPS.map((grp) => (
-                        <optgroup key={grp.group} label={grp.group}>
-                          {grp.items.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </div>
+                  <GroupedCategoryDropdown
+                    label="ប្រភេទគ្រឿងបន្លាស់"
+                    value={accessoryType}
+                    groups={ACCESSORY_SUBCATEGORY_GROUPS}
+                    onChange={setAccessoryType}
+                  />
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
