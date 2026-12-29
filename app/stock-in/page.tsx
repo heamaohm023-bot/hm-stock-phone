@@ -24,6 +24,7 @@ import {
   Plus,
   Plug,
   Wand2,
+  Headphones,
 } from 'lucide-react';
 
 interface PhoneModelOption {
@@ -32,7 +33,7 @@ interface PhoneModelOption {
   name: string;
 }
 
-type StockItemKind = 'phone' | 'appliance';
+type StockItemKind = 'phone' | 'accessory' | 'appliance';
 type ColorGroup = 'appliance' | 'all' | 'apple' | 'samsung' | 'android';
 type AccessoryStatus = 'in_stock' | 'sold' | 'reserved' | 'warranty';
 
@@ -50,6 +51,49 @@ const SUPPLIERS = [
   'ដៃគូប្តូរគ្រឿង',
   'ផ្សេងៗ',
 ];
+
+const ACCESSORY_SUBCATEGORY_GROUPS = [
+  {
+    group: '១. ស្រោម និងការពារ (Cases & Protection)',
+    items: [
+      'ស្រោមទូរស័ព្ទ (Case / MagSafe)',
+      'កញ្ចក់ការពារអេក្រង់ (Tempered / Privacy)',
+      'ការពារកាមេរ៉ា (Lens Protector)',
+      'ហ្វីល / ស្ទីគ័រការពារតួ',
+    ],
+  },
+  {
+    group: '២. សាក និងថាមពល (Charging & Power)',
+    items: [
+      'ឆ្នាំងសាក (Adapter / PD Fast Charger)',
+      'ខ្សែសាក (USB-C / Lightning / Cable)',
+      'ថ្មជំនួយ (Power Bank)',
+      'ឆ្នាំងសាកឥតខ្សែ (MagSafe / Wireless)',
+      'ឆ្នាំងសាកក្នុងឡាន (Car Charger)',
+    ],
+  },
+  {
+    group: '៣. សំឡេង (Audio)',
+    items: [
+      'កាសប៊្លូធូស / Earbuds',
+      'កាសខ្សែ (Wired Earphones)',
+      'Speaker តូចចល័ត',
+    ],
+  },
+  {
+    group: '៤. ជំនួយ និងគ្រឿងបន្ថែម',
+    items: [
+      'ជើងទម្រ / ដៃកាន់ / Ring Holder',
+      'ក្បាលបំប្លែង (Dongle / OTG)',
+      'ម្ជុលចាក់ SIM / ឈុតសម្អាត',
+      'ផ្សេងៗ',
+    ],
+  },
+] as const;
+
+const ACCESSORY_SUBCATEGORIES: string[] = ACCESSORY_SUBCATEGORY_GROUPS.flatMap((g) => [
+  ...g.items,
+]);
 
 const APPLIANCE_SUBCATEGORY_GROUPS = [
   {
@@ -182,6 +226,23 @@ const QUICK_NOTES = [
   'គ្រឿងស្អាត 99%',
 ];
 
+const ACCESSORY_QUICK_NOTES = [
+  'Original / ដើម',
+  'គុណភាពល្អ (AAA)',
+  'MagSafe Compatible',
+  'Fast Charge PD',
+  '20W / 30W / 65W',
+  'Anti-Fingerprint',
+  'Privacy ការពារភ្នែក',
+  'គ្រឿងថ្មី 100%',
+  'ប្រអប់ដើមពេញលេញ',
+  'គ្មានប្រអប់',
+  'ថែមខ្សែសាក',
+  'បើកតេស្តរួច',
+  'ដាក់តម្លៃពិសេស',
+  'ស្តុកមានកំណត់',
+];
+
 const APPLIANCE_QUICK_NOTES = [
   'ធានាផ្លូវការ',
   'ធានាហាង 3 ខែ',
@@ -214,7 +275,7 @@ const PRESET_IMAGES = [
   { label: 'Galaxy S25 Ultra', value: '/phones/galaxy-s25-ultra.png' },
 ];
 
-const APPLIANCE_PRESET_IMAGES = [
+const NON_PHONE_PRESET_IMAGES = [
   { label: 'មិនជ្រើសរើស', value: '' },
   { label: 'ផ្ទាល់ខ្លួន (URL ឬ path ក្នុង public/)', value: 'custom' },
 ];
@@ -225,6 +286,8 @@ function parseCombinedNotes(raw?: string | null) {
       supplier: SUPPLIERS[0],
       purchaseDate: '',
       applianceType: APPLIANCE_SUBCATEGORIES[0],
+      accessoryType: ACCESSORY_SUBCATEGORIES[0],
+      compatibleModel: 'Universal',
       warranty: WARRANTY_OPTIONS[2],
       notes: '',
     };
@@ -233,6 +296,8 @@ function parseCombinedNotes(raw?: string | null) {
   let supplier = SUPPLIERS[0];
   let purchaseDate = '';
   let applianceType = APPLIANCE_SUBCATEGORIES[0];
+  let accessoryType = ACCESSORY_SUBCATEGORIES[0];
+  let compatibleModel = 'Universal';
   let warranty = WARRANTY_OPTIONS[2];
   const extra: string[] = [];
 
@@ -242,6 +307,10 @@ function parseCombinedNotes(raw?: string | null) {
       if (SUPPLIERS.includes(val)) supplier = val;
     } else if (part.startsWith('កាលបរិច្ឆេទទិញ:')) {
       purchaseDate = part.replace('កាលបរិច្ឆេទទិញ:', '').trim();
+    } else if (part.startsWith('ប្រភេទគ្រឿងបន្លាស់:')) {
+      accessoryType = part.replace('ប្រភេទគ្រឿងបន្លាស់:', '').trim() || ACCESSORY_SUBCATEGORIES[0];
+    } else if (part.startsWith('ម៉ូដែលត្រូវគ្នា:')) {
+      compatibleModel = part.replace('ម៉ូដែលត្រូវគ្នា:', '').trim() || 'Universal';
     } else if (part.startsWith('ប្រភេទ:')) {
       applianceType = part.replace('ប្រភេទ:', '').trim() || APPLIANCE_SUBCATEGORIES[0];
     } else if (part.startsWith('ធានា:')) {
@@ -251,7 +320,15 @@ function parseCombinedNotes(raw?: string | null) {
     }
   }
 
-  return { supplier, purchaseDate, applianceType, warranty, notes: extra.join(' | ') };
+  return {
+    supplier,
+    purchaseDate,
+    applianceType,
+    accessoryType,
+    compatibleModel,
+    warranty,
+    notes: extra.join(' | '),
+  };
 }
 
 function normalizeAccessoryStatus(raw?: string | null): AccessoryStatus {
@@ -268,7 +345,7 @@ function generateSkuCode(brand: string, subType: string) {
     .toUpperCase()
     .slice(0, 3)
     .padEnd(3, 'X');
-  const t = (subType || 'APP')
+  const t = (subType || 'ACC')
     .replace(/[^a-zA-Z0-9]/g, '')
     .toUpperCase()
     .slice(0, 3)
@@ -294,17 +371,27 @@ function StockInContent() {
   const isEditMode = Boolean(editId);
 
   const initialKind: StockItemKind =
-    queryKind === 'appliance' || queryKind === 'accessory' ? 'appliance' : 'phone';
+    queryKind === 'appliance'
+      ? 'appliance'
+      : queryKind === 'accessory'
+      ? 'accessory'
+      : 'phone';
 
   const [itemKind, setItemKind] = useState<StockItemKind>(initialKind);
+  const isPhone = itemKind === 'phone';
+  const isAccessory = itemKind === 'accessory';
   const isAppliance = itemKind === 'appliance';
 
   const [models, setModels] = useState<PhoneModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('');
-  const [brand, setBrand] = useState(initialKind === 'appliance' ? 'HM' : 'Apple');
+  const [brand, setBrand] = useState(
+    initialKind === 'appliance' ? 'HM' : initialKind === 'accessory' ? 'Apple' : 'Apple'
+  );
   const [modelName, setModelName] = useState('');
   const [sku, setSku] = useState('');
   const [applianceType, setApplianceType] = useState<string>(APPLIANCE_SUBCATEGORIES[0]);
+  const [accessoryType, setAccessoryType] = useState<string>(ACCESSORY_SUBCATEGORIES[0]);
+  const [compatibleModel, setCompatibleModel] = useState<string>('Universal');
   const [warranty, setWarranty] = useState(WARRANTY_OPTIONS[2]);
   const [imei, setImei] = useState('');
   const [storage, setStorage] = useState('256GB');
@@ -359,19 +446,23 @@ function StockInContent() {
       setLoadingUnit(true);
       setFeedback(null);
       try {
-        if (isAppliance) {
+        if (!isPhone) {
           const { data, error } = await supabase
             .from('accessories')
             .select(
-              'id, sku, name, brand, color, color_hex, cost_price, sell_price, stock_qty, status, image_url, notes'
+              'id, sku, name, brand, category, color, color_hex, cost_price, sell_price, stock_qty, status, image_url, notes'
             )
             .eq('id', editId)
             .single();
 
-          if (error || !data) throw new Error(error?.message || 'រកទិន្នន័យគ្រឿងបរិក្ខារមិនឃើញ');
+          if (error || !data) throw new Error(error?.message || 'រកទិន្នន័យមិនឃើញ');
           if (!active) return;
 
-          setBrand(data.brand || 'HM');
+          const detectedKind: StockItemKind =
+            data.category === 'home_appliance' ? 'appliance' : 'accessory';
+          setItemKind(detectedKind);
+
+          setBrand(data.brand || (detectedKind === 'appliance' ? 'HM' : 'Apple'));
           setModelName(data.name || '');
           setSku(data.sku || '');
           setStockQty(data.stock_qty != null ? String(data.stock_qty) : '1');
@@ -381,7 +472,7 @@ function StockInContent() {
             (c) => c.label.toLowerCase() === loadedColor.trim().toLowerCase()
           );
           setColorHex(data.color_hex || matched?.hex || '#CBD5E1');
-          setColorGroup('appliance');
+          setColorGroup(detectedKind === 'appliance' ? 'appliance' : 'apple');
           setCostPrice(data.cost_price != null ? String(data.cost_price) : '');
           setSellPrice(data.sell_price != null ? String(data.sell_price) : '');
           setStatus(normalizeAccessoryStatus(data.status));
@@ -392,6 +483,8 @@ function StockInContent() {
           setSupplier(parsed.supplier);
           setPurchaseDate(parsed.purchaseDate || new Date().toISOString().slice(0, 10));
           setApplianceType(parsed.applianceType);
+          setAccessoryType(parsed.accessoryType);
+          setCompatibleModel(parsed.compatibleModel);
           setWarranty(parsed.warranty);
           setNotes(parsed.notes);
           return;
@@ -447,7 +540,7 @@ function StockInContent() {
     return () => {
       active = false;
     };
-  }, [editId, isAppliance]);
+  }, [editId, isPhone]);
 
   useEffect(() => {
     if (!feedback) return;
@@ -465,6 +558,11 @@ function StockInContent() {
       setImei('');
       setColorGroup('appliance');
       if (!sku) setSku(generateSkuCode('HM', 'APP'));
+    } else if (nextKind === 'accessory') {
+      setBrand('Apple');
+      setImei('');
+      setColorGroup('apple');
+      if (!sku) setSku(generateSkuCode('Apple', 'ACC'));
     } else {
       setBrand('Apple');
       setSku('');
@@ -526,7 +624,7 @@ function StockInContent() {
 
     try {
       const fileExt = file.name.split('.').pop();
-      const prefix = isAppliance ? 'appliance' : 'phone';
+      const prefix = itemKind;
       const fileName = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
 
       const { error: uploadError } = await supabase.storage
@@ -548,12 +646,17 @@ function StockInContent() {
 
   function handleResetForm() {
     if (isEditMode) {
-      router.replace(isAppliance ? '/stock/in?type=appliance' : '/stock/in');
+      const target = isAppliance
+        ? '/stock/in?type=appliance'
+        : isAccessory
+        ? '/stock/in?type=accessory'
+        : '/stock/in';
+      router.replace(target);
     }
     setSelectedModelId('');
     setBrand(isAppliance ? 'HM' : 'Apple');
     setModelName('');
-    setSku(isAppliance ? generateSkuCode('HM', 'APP') : '');
+    setSku(isAppliance ? generateSkuCode('HM', 'APP') : isAccessory ? generateSkuCode('Apple', 'ACC') : '');
     setImei('');
     setStorage('256GB');
     setStockQty('1');
@@ -578,8 +681,12 @@ function StockInContent() {
     ? QUICK_COLORS.filter((c) => POPULAR_COLOR_LABELS.includes(c.label))
     : QUICK_COLORS.filter((c) => c.groups.includes(colorGroup));
 
-  const activePresetImages = isAppliance ? APPLIANCE_PRESET_IMAGES : PRESET_IMAGES;
-  const activeQuickNotes = isAppliance ? APPLIANCE_QUICK_NOTES : QUICK_NOTES;
+  const activePresetImages = isPhone ? PRESET_IMAGES : NON_PHONE_PRESET_IMAGES;
+  const activeQuickNotes = isAppliance
+    ? APPLIANCE_QUICK_NOTES
+    : isAccessory
+    ? ACCESSORY_QUICK_NOTES
+    : QUICK_NOTES;
 
   const costNum = Number(costPrice || 0);
   const sellNum = Number(sellPrice || 0);
@@ -599,11 +706,13 @@ function StockInContent() {
     const cleanModel = modelName.trim();
     const cleanImei = imei.trim();
 
-    if (isAppliance) {
+    if (!isPhone) {
       if (!cleanModel || !sellPrice) {
         setFeedback({
           type: 'error',
-          text: 'សូមបំពេញ ឈ្មោះគ្រឿងបរិក្ខារផ្ទះ និងតម្លៃលក់ឱ្យបានគ្រប់គ្រាន់',
+          text: isAppliance
+            ? 'សូមបំពេញ ឈ្មោះគ្រឿងបរិក្ខារផ្ទះ និងតម្លៃលក់ឱ្យបានគ្រប់គ្រាន់'
+            : 'សូមបំពេញ ឈ្មោះគ្រឿងបន្លាស់ និងតម្លៃលក់ឱ្យបានគ្រប់គ្រាន់',
         });
         return;
       }
@@ -620,6 +729,8 @@ function StockInContent() {
       const combinedNotes = [
         isAppliance ? `ប្រភេទ: ${applianceType}` : '',
         isAppliance ? `ធានា: ${warranty}` : '',
+        isAccessory ? `ប្រភេទគ្រឿងបន្លាស់: ${accessoryType}` : '',
+        isAccessory ? `ម៉ូដែលត្រូវគ្នា: ${compatibleModel.trim() || 'Universal'}` : '',
         supplier ? `ប្រភព: ${supplier}` : '',
         purchaseDate ? `កាលបរិច្ឆេទទិញ: ${purchaseDate}` : '',
         notes.trim(),
@@ -627,14 +738,17 @@ function StockInContent() {
         .filter(Boolean)
         .join(' | ');
 
-      if (isAppliance) {
+      if (!isPhone) {
         const normalizedStatus = normalizeAccessoryStatus(status);
-        const cleanSku = sku.trim() || generateSkuCode(cleanBrand || 'HM', 'APP');
-        const appliancePayload = {
+        const defaultBrand = isAppliance ? 'HM' : 'Apple';
+        const skuPrefix = isAppliance ? 'APP' : 'ACC';
+        const cleanSku = sku.trim() || generateSkuCode(cleanBrand || defaultBrand, skuPrefix);
+
+        const itemPayload = {
           sku: cleanSku,
           name: cleanModel,
-          brand: cleanBrand || 'HM',
-          category: 'home_appliance',
+          brand: cleanBrand || defaultBrand,
+          category: isAppliance ? 'home_appliance' : 'accessory',
           color: color.trim() || null,
           color_hex: colorHex || null,
           cost_price: costNum,
@@ -648,7 +762,7 @@ function StockInContent() {
         if (isEditMode && editId) {
           const { error: updateError } = await supabase
             .from('accessories')
-            .update(appliancePayload)
+            .update(itemPayload)
             .eq('id', editId);
 
           if (updateError) throw new Error(updateError.message);
@@ -660,7 +774,7 @@ function StockInContent() {
           return;
         }
 
-        const { error: insertError } = await supabase.from('accessories').insert(appliancePayload);
+        const { error: insertError } = await supabase.from('accessories').insert(itemPayload);
         if (insertError) throw new Error(insertError.message);
 
         try {
@@ -670,13 +784,17 @@ function StockInContent() {
             headers: authHeaders,
             body: JSON.stringify({
               event: 'stock_in',
-              title: `${cleanBrand || 'HM'} ${cleanModel}`,
-              category: `គ្រឿងបរិក្ខារផ្ទះ (${applianceType})`,
+              title: `${cleanBrand || defaultBrand} ${cleanModel}`,
+              category: isAppliance
+                ? `គ្រឿងបរិក្ខារផ្ទះ (${applianceType})`
+                : `គ្រឿងបន្លាស់ (${accessoryType} • ${compatibleModel})`,
               color: color.trim() || '-',
               quantity: qtyNum,
               costPrice: costNum,
               sellPrice: sellNum,
-              notes: `SKU: ${cleanSku} | ធានា: ${warranty}${combinedNotes ? ` | ${combinedNotes}` : ''}`,
+              notes: isAppliance
+                ? `SKU: ${cleanSku} | ធានា: ${warranty}${combinedNotes ? ` | ${combinedNotes}` : ''}`
+                : `SKU: ${cleanSku}${combinedNotes ? ` | ${combinedNotes}` : ''}`,
             }),
           });
         } catch {
@@ -691,7 +809,7 @@ function StockInContent() {
         setNotes('');
         if (!keepBatchInfo) {
           setModelName('');
-          setSku(generateSkuCode(cleanBrand || 'HM', 'APP'));
+          setSku(generateSkuCode(cleanBrand || defaultBrand, skuPrefix));
           setStockQty('1');
           setColor('');
           setColorHex('#CBD5E1');
@@ -700,7 +818,7 @@ function StockInContent() {
           setImageUrl('');
           setImageBroken(false);
         } else {
-          setSku(generateSkuCode(cleanBrand || 'HM', 'APP'));
+          setSku(generateSkuCode(cleanBrand || defaultBrand, skuPrefix));
           setColor('');
           setColorHex('#CBD5E1');
         }
@@ -851,6 +969,8 @@ function StockInContent() {
               {isEditMode
                 ? isAppliance
                   ? 'កែប្រែគ្រឿងបរិក្ខារផ្ទះ (Edit)'
+                  : isAccessory
+                  ? 'កែប្រែគ្រឿងបន្លាស់ (Edit)'
                   : 'កែប្រែទូរស័ព្ទក្នុងស្តុក (Edit)'
                 : 'ទិញចូលស្តុក (Stock In)'}
             </h1>
@@ -864,6 +984,8 @@ function StockInContent() {
           <p className="text-sm text-slate-500">
             {isAppliance
               ? 'បញ្ចូល ឬកែប្រែគ្រឿងបរិក្ខារផ្ទះ (SKU, ចំនួន, ធានា, ពណ៌ និងតម្លៃ) សម្រាប់ ហាង ហ៊ា ម៉ៅ'
+              : isAccessory
+              ? 'បញ្ចូល ឬកែប្រែគ្រឿងបន្លាស់ (ស្រោម, កញ្ចក់, ឆ្នាំងសាក, កាស, SKU និងម៉ូដែលត្រូវគ្នា)'
               : isEditMode
               ? 'កែប្រែពណ៌ រូបភាព តម្លៃ ឬស្ថានភាពទូរស័ព្ទដែលមានស្រាប់នៅក្នុងកន្លែងតែមួយ'
               : 'បញ្ចូលទូរស័ព្ទថ្មី ប្រភពផ្គត់ផ្គង់ រូបភាព និងលេខ IMEI សម្រាប់ ហាង ហ៊ា ម៉ៅ'}
@@ -876,13 +998,25 @@ function StockInContent() {
               type="button"
               onClick={() => handleSwitchKind('phone')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                !isAppliance
+                isPhone
                   ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
                   : 'text-slate-600 hover:text-[#0b1322]'
               }`}
             >
               <Smartphone className="h-3.5 w-3.5" />
-              <span>ទូរស័ព្ទ (IMEI)</span>
+              <span>ទូរស័ព្ទ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchKind('accessory')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                isAccessory
+                  ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
+                  : 'text-slate-600 hover:text-[#0b1322]'
+              }`}
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span>គ្រឿងបន្លាស់</span>
             </button>
             <button
               type="button"
@@ -909,11 +1043,11 @@ function StockInContent() {
             </button>
           )}
           <Link
-            href={isAppliance ? '/accessories' : '/stock'}
+            href={isPhone ? '/stock' : '/accessories'}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-xs"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>{isAppliance ? 'ទៅគ្រឿងបរិក្ខារ' : 'ត្រឡប់ទៅស្តុក'}</span>
+            <span>{isPhone ? 'ត្រឡប់ទៅស្តុក' : 'ទៅគ្រឿងបន្លាស់ / ស្តុក'}</span>
           </Link>
         </div>
       </div>
@@ -955,10 +1089,16 @@ function StockInContent() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0b1322]">
                   <Sparkles className="h-4 w-4 text-[#b88b1e]" />
-                  <span>{isAppliance ? 'ព័ត៌មានគ្រឿងបរិក្ខារផ្ទះ' : 'ម៉ូដែល និងលេខ IMEI'}</span>
+                  <span>
+                    {isAppliance
+                      ? 'ព័ត៌មានគ្រឿងបរិក្ខារផ្ទះ'
+                      : isAccessory
+                      ? 'ព័ត៌មានគ្រឿងបន្លាស់'
+                      : 'ម៉ូដែល និងលេខ IMEI'}
+                  </span>
                 </div>
 
-                {!isAppliance && models.length > 0 && (
+                {isPhone && models.length > 0 && (
                   <select
                     value={selectedModelId}
                     onChange={(e) => handleSelectPresetModel(e.target.value)}
@@ -977,7 +1117,7 @@ function StockInContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    ម៉ាក (Brand) {isAppliance ? '' : '*'}
+                    ម៉ាក (Brand) {isPhone ? '*' : ''}
                   </label>
                   <input
                     type="text"
@@ -986,14 +1126,24 @@ function StockInContent() {
                       setSelectedModelId('');
                       setBrand(e.target.value);
                     }}
-                    placeholder={isAppliance ? 'HM / Xiaomi / Philips' : 'Apple'}
+                    placeholder={
+                      isAppliance
+                        ? 'HM / Xiaomi / Philips'
+                        : isAccessory
+                        ? 'Apple / Baseus / Ugreen / Anker'
+                        : 'Apple'
+                    }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    {isAppliance ? 'ឈ្មោះគ្រឿងបរិក្ខារផ្ទះ *' : 'ឈ្មោះម៉ូដែល (Model Name) *'}
+                    {isAppliance
+                      ? 'ឈ្មោះគ្រឿងបរិក្ខារផ្ទះ *'
+                      : isAccessory
+                      ? 'ឈ្មោះគ្រឿងបន្លាស់ *'
+                      : 'ឈ្មោះម៉ូដែល (Model Name) *'}
                   </label>
                   <input
                     type="text"
@@ -1005,6 +1155,8 @@ function StockInContent() {
                     placeholder={
                       isAppliance
                         ? 'ឧ. កំសៀវដាំទឹក / កង្ហារបញ្ចុះកម្ដៅ'
+                        : isAccessory
+                        ? 'ឧ. ស្រោម MagSafe / ឆ្នាំងសាក 30W'
                         : 'ឧ. iPhone 18 Pro Max'
                     }
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
@@ -1075,6 +1227,65 @@ function StockInContent() {
                     </select>
                   </div>
                 </div>
+              ) : isAccessory ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ប្រភេទគ្រឿងបន្លាស់
+                    </label>
+                    <select
+                      value={accessoryType}
+                      onChange={(e) => setAccessoryType(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    >
+                      {ACCESSORY_SUBCATEGORY_GROUPS.map((grp) => (
+                        <optgroup key={grp.group} label={grp.group}>
+                          {grp.items.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ម៉ូដែលត្រូវគ្នា (Compatible)
+                    </label>
+                    <input
+                      type="text"
+                      value={compatibleModel}
+                      onChange={(e) => setCompatibleModel(e.target.value)}
+                      placeholder="iPhone 18 Pro Max / Universal"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3 py-2.5 text-xs focus:bg-white focus:border-[#d4af37] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      កូដ SKU / Barcode
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={sku}
+                        onChange={(e) => setSku(e.target.value)}
+                        placeholder="APP-ACC-1024"
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/40 px-3 py-2.5 text-xs font-mono focus:bg-white focus:border-[#d4af37] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSku(generateSkuCode(brand, 'ACC'))}
+                        title="បង្កើត SKU ស្វ័យប្រវត្តិ"
+                        className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 hover:bg-amber-50 hover:border-[#d4af37]/60 transition shrink-0"
+                      >
+                        <Wand2 className="h-4 w-4 text-[#b88b1e]" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -1101,7 +1312,7 @@ function StockInContent() {
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {isAppliance ? (
+                {!isPhone ? (
                   <div className="col-span-2 sm:col-span-2">
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                       ចំនួន (Qty) *
@@ -1172,7 +1383,7 @@ function StockInContent() {
                   </datalist>
                 </div>
 
-                {!isAppliance && (
+                {isPhone && (
                   <>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -1224,7 +1435,7 @@ function StockInContent() {
 
                   {!isAppliance ? (
                     <div className="inline-flex flex-wrap rounded-xl bg-slate-200/70 p-0.5">
-                      {COLOR_TABS.map((tab) => {
+                      {COLOR_TABS.filter((t) => t.id !== 'appliance').map((tab) => {
                         const active = colorGroup === tab.id;
                         return (
                           <button
@@ -1368,7 +1579,7 @@ function StockInContent() {
                       <option value="in_stock">ក្នុងស្តុក (In Stock)</option>
                       <option value="sold">លក់ហើយ (Sold)</option>
                       <option value="reserved">កក់ទុក (Reserved)</option>
-                      {isAppliance && <option value="warranty">ធានា (Warranty)</option>}
+                      {!isPhone && <option value="warranty">ធានា (Warranty)</option>}
                     </select>
                   </div>
                 )}
@@ -1458,7 +1669,7 @@ function StockInContent() {
                             {img.label}
                           </option>
                         ))}
-                        {!isAppliance && (
+                        {isPhone && (
                           <option value="custom">ផ្ទាល់ខ្លួន (URL ឬ path ក្នុង public/)</option>
                         )}
                       </select>
@@ -1472,6 +1683,8 @@ function StockInContent() {
                         placeholder={
                           isAppliance
                             ? '/appliances/fan.png ឬ URL'
+                            : isAccessory
+                            ? '/accessories/case.png ឬ URL'
                             : '/phones/iphone-18-pro-max.png ឬ URL'
                         }
                         className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-[#d4af37] focus:outline-none"
@@ -1526,7 +1739,11 @@ function StockInContent() {
                 មើលជាមុន (Preview)
               </span>
               <span className="rounded-full bg-[#0b1322] px-2.5 py-0.5 text-[10px] font-semibold text-[#fceabb]">
-                {isAppliance ? `${applianceType} • ${warranty}` : condition}
+                {isAppliance
+                  ? `${applianceType} • ${warranty}`
+                  : isAccessory
+                  ? `${accessoryType} • ${compatibleModel || 'Universal'}`
+                  : condition}
               </span>
             </div>
 
@@ -1541,16 +1758,20 @@ function StockInContent() {
                   />
                 ) : isAppliance ? (
                   <Plug className="h-7 w-7 text-slate-300" />
+                ) : isAccessory ? (
+                  <Headphones className="h-7 w-7 text-slate-300" />
                 ) : (
                   <Smartphone className="h-7 w-7 text-slate-300" />
                 )}
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-bold text-[#0b1322] truncate">
-                  {brand || 'Brand'} {modelName || (isAppliance ? 'ឈ្មោះគ្រឿង' : 'Model Name')}
+                  {brand || 'Brand'}{' '}
+                  {modelName ||
+                    (isAppliance ? 'ឈ្មោះគ្រឿង' : isAccessory ? 'ឈ្មោះគ្រឿងបន្លាស់' : 'Model Name')}
                 </p>
                 <p className="flex items-center gap-1.5 text-xs text-slate-500 flex-wrap">
-                  <span>{isAppliance ? `${qtyNum} គ្រឿង` : storage}</span>
+                  <span>{!isPhone ? `${qtyNum} គ្រឿង` : storage}</span>
                   <span>•</span>
                   <span className="inline-flex items-center gap-1">
                     <span
@@ -1559,7 +1780,7 @@ function StockInContent() {
                     />
                     {color || '-'}
                   </span>
-                  {!isAppliance && (
+                  {isPhone && (
                     <>
                       <span>•</span>
                       <span>ថ្ម {batteryHealth || 0}%</span>
@@ -1567,7 +1788,7 @@ function StockInContent() {
                   )}
                 </p>
                 <p className="text-[11px] font-mono text-slate-400 truncate">
-                  {isAppliance ? `SKU: ${sku || 'Auto'}` : `IMEI: ${imei || '—'}`}
+                  {!isPhone ? `SKU: ${sku || 'Auto'}` : `IMEI: ${imei || '—'}`}
                 </p>
               </div>
             </div>
@@ -1581,7 +1802,7 @@ function StockInContent() {
                 <span>តម្លៃលក់ (១ គ្រឿង):</span>
                 <span className="font-bold text-emerald-600">${sellNum.toLocaleString()}</span>
               </div>
-              {isAppliance && qtyNum > 1 && (
+              {!isPhone && qtyNum > 1 && (
                 <>
                   <div className="flex justify-between border-t border-slate-100 pt-2 text-slate-600">
                     <span>តម្លៃដើមសរុប ({qtyNum}):</span>
