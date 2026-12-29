@@ -91,6 +91,15 @@ interface AccessoryOption {
   stock_qty: number;
 }
 
+interface SelectedPartDraft {
+  accessory_id: string;
+  part_name: string;
+  qty: number;
+  unit_cost: number;
+  unit_price: number;
+  stock_qty: number;
+}
+
 const STATUS_META: Record<RepairStatus, { label: string; badgeClass: string }> = {
   received: { label: 'ទទួលថ្មី', badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
   checking: {
@@ -162,7 +171,9 @@ function RepairDetailContent() {
   const [techInput, setTechInput] = useState('');
   const [statusNote, setStatusNote] = useState('');
 
-  const [selectedAccId, setSelectedAccId] = useState('');
+  // Multi-select accessories state
+  const [accSearch, setAccSearch] = useState('');
+  const [selectedParts, setSelectedParts] = useState<SelectedPartDraft[]>([]);
   const [partName, setPartName] = useState('');
   const [partQty, setPartQty] = useState('1');
   const [partCost, setPartCost] = useState('');
@@ -221,6 +232,36 @@ function RepairDetailContent() {
     const t = setTimeout(() => setFeedback(null), 4000);
     return () => clearTimeout(t);
   }, [feedback]);
+
+  const filteredAccessories = useMemo(() => {
+    const q = accSearch.trim().toLowerCase();
+    if (!q) return accessories;
+    return accessories.filter((a) => a.name.toLowerCase().includes(q));
+  }, [accessories, accSearch]);
+
+  function toggleSelectAccessory(acc: AccessoryOption) {
+    setSelectedParts((prev) => {
+      const exists = prev.find((p) => p.accessory_id === acc.id);
+      if (exists) return prev.filter((p) => p.accessory_id !== acc.id);
+      return [
+        ...prev,
+        {
+          accessory_id: acc.id,
+          part_name: acc.name,
+          qty: 1,
+          unit_cost: Number(acc.cost_price || 0),
+          unit_price: Number(acc.sell_price || 0),
+          stock_qty: Number(acc.stock_qty || 0),
+        },
+      ];
+    });
+  }
+
+  function updateSelectedPartQty(id: string, qty: number) {
+    setSelectedParts((prev) =>
+      prev.map((p) => (p.accessory_id === id ? { ...p, qty: Math.max(1, qty) } : p))
+    );
+  }
 
   const partsTotalPrice = useMemo(
     () => parts.reduce((sum, p) => sum + Number(p.unit_price || 0) * Number(p.qty || 1), 0),
@@ -335,58 +376,93 @@ function RepairDetailContent() {
     }
   }
 
-  function handlePickAccessory(id: string) {
-    setSelectedAccId(id);
-    const found = accessories.find((a) => a.id === id);
-    if (found) {
-      setPartName(found.name);
-      setPartCost(String(found.cost_price || 0));
-      setPartPrice(String(found.sell_price || 0));
-    }
-  }
-
   async function handleAddPart(e: React.FormEvent) {
     e.preventDefault();
     if (!ticket) return;
+
+    // ករណីជ្រើសពីបញ្ជី checkbox បានច្រើនមុខ
+    if (selectedParts.length > 0) {
+      setSaving(true);
+      try {
+        const shouldDeduct = deductStock;
+        const rows = selectedParts.map((p) => ({
+          ticket_id: ticket.id,
+          accessory_id: p.accessory_id,
+          part_name: p.part_name,
+          qty: p.qty,
+          unit_cost: p.unit_cost,
+          unit_price: p.unit_price,
+          stock_deducted: shouldDeduct,
+        }));
+
+        const { error } = await supabase.from('repair_parts_used').insert(rows);
+        if (error) throw new Error(error.message);
+
+        if (shouldDeduct) {
+          for (const p of selectedParts) {
+            const nextQty = Math.max(0, p.stock_qty - p.qty);
+            await supabase
+              .from('accessories')
+              .update({ stock_qty: nextQty })
+              .eq('id', p.accessory_id);
+          }
+        }
+
+        const addedCost = selectedParts.reduce((s, p) => s + p.unit_cost * p.qty, 0);
+        const addedPrice = selectedParts.reduce((s, p) => s + p.unit_price * p.qty, 0);
+        await syncTotals(partsTotalCost + addedCost, partsTotalPrice + addedPrice);
+
+        const summary = selectedParts.map((p) => `${p.part_name} x${p.qty}`).join(', ');
+        await supabase.from('repair_logs').insert({
+          ticket_id: ticket.id,
+          status: ticket.status,
+          message: `បន្ថែមគ្រឿងបន្លាស់ (${selectedParts.length} មុខ): ${summary}`,
+          created_by: techInput.trim() || 'Staff',
+        });
+
+        setSelectedParts([]);
+        setAccSearch('');
+        await loadAll();
+        setFeedback({
+          type: 'success',
+          text: `បានបន្ថែមគ្រឿងបន្លាស់ ${selectedParts.length} មុខរួចរាល់!`,
+        });
+      } catch (err: unknown) {
+        setFeedback({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'មិនអាចបន្ថែមគ្រឿងបន្លាស់បានទេ',
+        });
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    // ករណីវាយឈ្មោះទិញក្រៅដោយដៃ ១ មុខ
     const cleanName = partName.trim();
     const qty = Math.max(1, Number(partQty || 1));
     const unitCost = Number(partCost || 0);
     const unitPrice = Number(partPrice || 0);
 
     if (!cleanName) {
-      setFeedback({ type: 'error', text: 'សូមបញ្ចូលឈ្មោះគ្រឿងបន្លាស់' });
+      setFeedback({ type: 'error', text: 'សូមធីកជ្រើសគ្រឿងបន្លាស់ ឬវាយឈ្មោះទិញក្រៅ' });
       return;
     }
 
     setSaving(true);
     try {
-      const shouldDeduct = Boolean(selectedAccId && deductStock);
-
       const { error } = await supabase.from('repair_parts_used').insert({
         ticket_id: ticket.id,
-        accessory_id: selectedAccId || null,
+        accessory_id: null,
         part_name: cleanName,
         qty,
         unit_cost: unitCost,
         unit_price: unitPrice,
-        stock_deducted: shouldDeduct,
+        stock_deducted: false,
       });
       if (error) throw new Error(error.message);
 
-      if (shouldDeduct && selectedAccId) {
-        const found = accessories.find((a) => a.id === selectedAccId);
-        if (found) {
-          const nextQty = Math.max(0, Number(found.stock_qty || 0) - qty);
-          await supabase
-            .from('accessories')
-            .update({ stock_qty: nextQty })
-            .eq('id', selectedAccId);
-        }
-      }
-
-      const nextPartsCost = partsTotalCost + unitCost * qty;
-      const nextPartsPrice = partsTotalPrice + unitPrice * qty;
-      await syncTotals(nextPartsCost, nextPartsPrice);
+      await syncTotals(partsTotalCost + unitCost * qty, partsTotalPrice + unitPrice * qty);
 
       await supabase.from('repair_logs').insert({
         ticket_id: ticket.id,
@@ -395,7 +471,6 @@ function RepairDetailContent() {
         created_by: techInput.trim() || 'Staff',
       });
 
-      setSelectedAccId('');
       setPartName('');
       setPartQty('1');
       setPartCost('');
@@ -627,64 +702,99 @@ function RepairDetailContent() {
               onSubmit={handleAddPart}
               className="space-y-3 rounded-xl bg-slate-50 p-3.5 print:hidden"
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <select
-                  value={selectedAccId}
-                  onChange={(e) => handlePickAccessory(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
-                >
-                  <option value="">-- ទិញក្រៅ / វាយឈ្មោះដោយដៃ --</option>
-                  {accessories.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} (ស្តុក: {a.stock_qty} • ដើម ${a.cost_price} / គិត ${a.sell_price})
-                    </option>
-                  ))}
-                </select>
+              {/* ប្រអប់ស្វែងរក + បញ្ជី Checkbox រើសបានច្រើនមុខ */}
+              <div className="space-y-2">
                 <input
                   type="text"
-                  value={partName}
-                  onChange={(e) => setPartName(e.target.value)}
-                  placeholder="ឈ្មោះគ្រឿងបន្លាស់ *"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                  value={accSearch}
+                  onChange={(e) => setAccSearch(e.target.value)}
+                  placeholder="ស្វែងរកគ្រឿងបន្លាស់ក្នុងស្តុក (រើសបានច្រើនមុខ)..."
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
                 />
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                  {filteredAccessories.length === 0 ? (
+                    <p className="p-3 text-center text-xs text-slate-400">
+                      គ្មានគ្រឿងបន្លាស់ត្រូវគ្នាទេ
+                    </p>
+                  ) : (
+                    filteredAccessories.map((a) => {
+                      const picked = selectedParts.find((p) => p.accessory_id === a.id);
+                      return (
+                        <div
+                          key={a.id}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs transition ${
+                            picked ? 'bg-amber-50/70' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(picked)}
+                              onChange={() => toggleSelectAccessory(a)}
+                              className="rounded border-slate-300"
+                            />
+                            <span className="truncate font-medium text-[#0b1322]">{a.name}</span>
+                            <span className="shrink-0 text-[10px] text-slate-500">
+                              (ស្តុក {a.stock_qty} • ${a.sell_price})
+                            </span>
+                          </label>
+                          {picked && (
+                            <input
+                              type="number"
+                              min="1"
+                              max={a.stock_qty}
+                              value={picked.qty}
+                              onChange={(e) =>
+                                updateSelectedPartQty(a.id, Number(e.target.value || 1))
+                              }
+                              className="w-14 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center text-xs font-bold"
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                <input
-                  type="number"
-                  min="1"
-                  value={partQty}
-                  onChange={(e) => setPartQty(e.target.value)}
-                  placeholder="ចំនួន"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={partCost}
-                  onChange={(e) => setPartCost(e.target.value)}
-                  placeholder="តម្លៃដើម ($)"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={partPrice}
-                  onChange={(e) => setPartPrice(e.target.value)}
-                  placeholder="តម្លៃគិតភ្ញៀវ ($)"
-                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
-                />
-              </div>
+              {/* ឬវាយឈ្មោះទិញក្រៅដោយដៃ (បង្ហាញពេលមិនទាន់ធីកពីស្តុក) */}
+              {selectedParts.length === 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={partName}
+                    onChange={(e) => setPartName(e.target.value)}
+                    placeholder="ឬវាយឈ្មោះទិញក្រៅ..."
+                    className="sm:col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={partCost}
+                    onChange={(e) => setPartCost(e.target.value)}
+                    placeholder="ដើម ($)"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={partPrice}
+                    onChange={(e) => setPartPrice(e.target.value)}
+                    placeholder="គិតភ្ញៀវ ($)"
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
+                  />
+                </div>
+              )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={deductStock}
                     onChange={(e) => setDeductStock(e.target.checked)}
-                    disabled={!selectedAccId}
+                    disabled={selectedParts.length === 0}
                     className="rounded border-slate-300"
                   />
                   <span>កាត់ស្តុកពី accessories ស្វ័យប្រវត្តិ</span>
@@ -695,7 +805,11 @@ function RepairDetailContent() {
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b1322] px-3.5 py-2 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition"
                 >
                   <Plus className="h-3.5 w-3.5 text-[#d4af37]" />
-                  <span>បន្ថែមគ្រឿង</span>
+                  <span>
+                    {selectedParts.length > 0
+                      ? `បន្ថែម (${selectedParts.length} មុខ)`
+                      : 'បន្ថែមគ្រឿង'}
+                  </span>
                 </button>
               </div>
             </form>
