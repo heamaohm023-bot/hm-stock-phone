@@ -10,14 +10,17 @@ interface TargetOption {
   label: string;
 }
 
+type TargetTable = 'none' | 'models' | 'phone_units' | 'accessories';
+
 export default function AdminMediaPage() {
   const [folder, setFolder] = useState<'models' | 'accessories' | 'banners'>('models');
-  const [targetTable, setTargetTable] = useState<'none' | 'models' | 'accessories'>('none');
+  const [targetTable, setTargetTable] = useState<TargetTable>('models');
   const [targetId, setTargetId] = useState('');
   const [options, setOptions] = useState<TargetOption[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -40,6 +43,20 @@ export default function AdminMediaPage() {
             label: `${m.brand} ${m.name}`,
           }))
         );
+      } else if (targetTable === 'phone_units') {
+        const { data } = await supabase
+          .from('phone_units')
+          .select('id, storage, color, imei, status, models(brand, name)')
+          .order('created_at', { ascending: false });
+        setOptions(
+          (data ?? []).map((u: any) => {
+            const modelName = u.models ? `${u.models.brand} ${u.models.name}` : 'ទូរស័ព្ទ';
+            return {
+              id: u.id,
+              label: `${modelName} • ${u.storage || ''} • ${u.color || ''} (${u.imei || 'No IMEI'}) [${u.status}]`,
+            };
+          })
+        );
       } else {
         const { data } = await supabase
           .from('accessories')
@@ -60,6 +77,7 @@ export default function AdminMediaPage() {
     const selected = e.target.files?.[0] || null;
     setFile(selected);
     setUploadedUrl(null);
+    setStatusMsg(null);
     setErrorMsg(null);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(selected ? URL.createObjectURL(selected) : null);
@@ -74,6 +92,7 @@ export default function AdminMediaPage() {
 
     setUploading(true);
     setErrorMsg(null);
+    setStatusMsg(null);
     setCopied(false);
 
     try {
@@ -83,7 +102,7 @@ export default function AdminMediaPage() {
       const body = new FormData();
       body.append('file', file);
       body.append('folder', folder);
-      if (targetTable !== 'none' && targetId) {
+      if ((targetTable === 'models' || targetTable === 'accessories') && targetId) {
         body.append('targetTable', targetTable);
         body.append('targetId', targetId);
       }
@@ -99,7 +118,27 @@ export default function AdminMediaPage() {
         throw new Error(json?.error || 'Upload failed');
       }
 
-      setUploadedUrl(json.publicUrl);
+      const publicUrl: string = json.publicUrl;
+      setUploadedUrl(publicUrl);
+
+      // Sync image_url ទៅតារាង phone_units ដោយស្វ័យប្រវត្តិ
+      if (targetId && targetTable === 'models') {
+        await supabase.from('models').update({ image_url: publicUrl }).eq('id', targetId);
+        await supabase.from('phone_units').update({ image_url: publicUrl }).eq('model_id', targetId);
+        setStatusMsg('បាន Update រូបភាពចូលទាំង models និង phone_units រួចរាល់!');
+      } else if (targetId && targetTable === 'phone_units') {
+        const { error: unitErr } = await supabase
+          .from('phone_units')
+          .update({ image_url: publicUrl })
+          .eq('id', targetId);
+        if (unitErr) throw new Error(unitErr.message);
+        setStatusMsg('បាន Update រូបភាពចូល phone_units រួចរាល់!');
+      } else if (targetId && targetTable === 'accessories') {
+        await supabase.from('accessories').update({ image_url: publicUrl }).eq('id', targetId);
+        setStatusMsg('បាន Update រូបភាពចូល accessories រួចរាល់!');
+      } else {
+        setStatusMsg('Upload បានជោគជ័យ (មិនបានជ្រើសទំនិញដើម្បី Update DB)');
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'មានបញ្ហាក្នុងការ Upload');
     } finally {
@@ -124,7 +163,7 @@ export default function AdminMediaPage() {
           </p>
         </div>
         <Link
-          href="/"
+          href="/shop"
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -160,13 +199,12 @@ export default function AdminMediaPage() {
             </label>
             <select
               value={targetTable}
-              onChange={(e) =>
-                setTargetTable(e.target.value as 'none' | 'models' | 'accessories')
-              }
+              onChange={(e) => setTargetTable(e.target.value as TargetTable)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
               <option value="none">មិនបាច់ Update DB (យកតែ URL)</option>
-              <option value="models">models (ម៉ូដែលទូរស័ព្ទ)</option>
+              <option value="models">models (ម៉ូដែល + phone_units ទាំងអស់)</option>
+              <option value="phone_units">phone_units (ទូរស័ព្ទមួយគ្រឿងៗតាម IMEI)</option>
               <option value="accessories">accessories (គ្រឿងបន្លាស់)</option>
             </select>
           </div>
@@ -230,7 +268,9 @@ export default function AdminMediaPage() {
 
         {uploadedUrl && (
           <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-2">
-            <p className="text-xs font-bold text-emerald-800">Upload បានជោគជ័យ!</p>
+            <p className="text-xs font-bold text-emerald-800">
+              {statusMsg || 'Upload បានជោគជ័យ!'}
+            </p>
             <div className="flex items-center gap-2">
               <input
                 type="text"
