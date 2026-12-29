@@ -22,6 +22,7 @@ import {
   X,
   Pencil,
   Plus,
+  Plug,
 } from 'lucide-react';
 
 interface PhoneModelOption {
@@ -30,7 +31,9 @@ interface PhoneModelOption {
   name: string;
 }
 
+type StockItemKind = 'phone' | 'appliance';
 type ColorGroup = 'all' | 'apple' | 'samsung' | 'android';
+type AccessoryStatus = 'in_stock' | 'sold' | 'reserved' | 'warranty';
 
 interface QuickColorOption {
   label: string;
@@ -149,6 +152,14 @@ function parseCombinedNotes(raw?: string | null) {
   return { supplier, purchaseDate, notes: extra.join(' | ') };
 }
 
+function normalizeAccessoryStatus(raw?: string | null): AccessoryStatus {
+  const val = (raw || 'in_stock').trim().toLowerCase();
+  if (val === 'sold') return 'sold';
+  if (val === 'reserved' || val === 'pending' || val === 'hold') return 'reserved';
+  if (val === 'warranty') return 'warranty';
+  return 'in_stock';
+}
+
 async function getStaffAuthHeaders(): Promise<HeadersInit> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -162,7 +173,13 @@ function StockInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get('id')?.trim() || '';
+  const queryKind = searchParams.get('type')?.trim().toLowerCase();
   const isEditMode = Boolean(editId);
+
+  const [itemKind, setItemKind] = useState<StockItemKind>(
+    queryKind === 'appliance' || queryKind === 'accessory' ? 'appliance' : 'phone'
+  );
+  const isAppliance = itemKind === 'appliance';
 
   const [models, setModels] = useState<PhoneModelOption[]>([]);
   const [selectedModelId, setSelectedModelId] = useState<string>('');
@@ -170,6 +187,7 @@ function StockInContent() {
   const [modelName, setModelName] = useState('');
   const [imei, setImei] = useState('');
   const [storage, setStorage] = useState('256GB');
+  const [stockQty, setStockQty] = useState('1');
   const [color, setColor] = useState('');
   const [colorHex, setColorHex] = useState('#CBD5E1');
   const [colorGroup, setColorGroup] = useState<ColorGroup>('apple');
@@ -218,6 +236,40 @@ function StockInContent() {
       setLoadingUnit(true);
       setFeedback(null);
       try {
+        if (isAppliance) {
+          const { data, error } = await supabase
+            .from('accessories')
+            .select(
+              'id, name, brand, color, color_hex, cost_price, sell_price, stock_qty, status, image_url, notes'
+            )
+            .eq('id', editId)
+            .single();
+
+          if (error || !data) throw new Error(error?.message || 'រកទិន្នន័យគ្រឿងបរិក្ខារមិនឃើញ');
+          if (!active) return;
+
+          setBrand(data.brand || 'HM');
+          setModelName(data.name || '');
+          setStockQty(data.stock_qty != null ? String(data.stock_qty) : '1');
+          const loadedColor = data.color && data.color !== '-' ? data.color : '';
+          setColor(loadedColor);
+          const matched = QUICK_COLORS.find(
+            (c) => c.label.toLowerCase() === loadedColor.trim().toLowerCase()
+          );
+          setColorHex(data.color_hex || matched?.hex || '#CBD5E1');
+          setCostPrice(data.cost_price != null ? String(data.cost_price) : '');
+          setSellPrice(data.sell_price != null ? String(data.sell_price) : '');
+          setStatus(normalizeAccessoryStatus(data.status));
+          setImageUrl(data.image_url || '');
+          setImageBroken(false);
+
+          const parsed = parseCombinedNotes(data.notes);
+          setSupplier(parsed.supplier);
+          setPurchaseDate(parsed.purchaseDate || new Date().toISOString().slice(0, 10));
+          setNotes(parsed.notes);
+          return;
+        }
+
         const { data, error } = await supabase
           .from('phone_units')
           .select(
@@ -268,13 +320,24 @@ function StockInContent() {
     return () => {
       active = false;
     };
-  }, [editId]);
+  }, [editId, isAppliance]);
 
   useEffect(() => {
     if (!feedback) return;
     const timer = setTimeout(() => setFeedback(null), 4000);
     return () => clearTimeout(timer);
   }, [feedback]);
+
+  function handleSwitchKind(nextKind: StockItemKind) {
+    setItemKind(nextKind);
+    setFeedback(null);
+    if (nextKind === 'appliance') {
+      if (brand === 'Apple') setBrand('HM');
+      setImei('');
+    } else if (brand === 'HM') {
+      setBrand('Apple');
+    }
+  }
 
   function handleSelectPresetModel(modelId: string) {
     setSelectedModelId(modelId);
@@ -325,7 +388,8 @@ function StockInContent() {
 
     try {
       const fileExt = file.name.split('.').pop();
-      const fileName = `phone-${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+      const prefix = isAppliance ? 'appliance' : 'phone';
+      const fileName = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
 
       const { error: uploadError } = await supabase.storage
         .from('phones')
@@ -335,7 +399,7 @@ function StockInContent() {
 
       const { data } = supabase.storage.from('phones').getPublicUrl(fileName);
       setImageUrl(data.publicUrl);
-      setFeedback({ type: 'success', text: 'Upload រូបភាពទូរស័ព្ទបានជោគជ័យ!' });
+      setFeedback({ type: 'success', text: 'Upload រូបភាពបានជោគជ័យ!' });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'មិនអាច Upload រូបភាពបានទេ';
       setFeedback({ type: 'error', text: msg });
@@ -346,13 +410,14 @@ function StockInContent() {
 
   function handleResetForm() {
     if (isEditMode) {
-      router.replace('/stock/in');
+      router.replace(isAppliance ? '/stock/in?type=appliance' : '/stock/in');
     }
     setSelectedModelId('');
-    setBrand('Apple');
+    setBrand(isAppliance ? 'HM' : 'Apple');
     setModelName('');
     setImei('');
     setStorage('256GB');
+    setStockQty('1');
     setColor('');
     setColorHex('#CBD5E1');
     setColorGroup('apple');
@@ -375,6 +440,7 @@ function StockInContent() {
 
   const costNum = Number(costPrice || 0);
   const sellNum = Number(sellPrice || 0);
+  const qtyNum = Math.max(1, Number(stockQty || 1));
   const hasBothPrices = costPrice !== '' && sellPrice !== '';
   const profitEstimate = sellNum - costNum;
   const marginPct = costNum > 0 ? ((profitEstimate / costNum) * 100).toFixed(1) : null;
@@ -388,7 +454,15 @@ function StockInContent() {
     const cleanModel = modelName.trim();
     const cleanImei = imei.trim();
 
-    if (!cleanBrand || !cleanModel || !cleanImei || !sellPrice) {
+    if (isAppliance) {
+      if (!cleanModel || !sellPrice) {
+        setFeedback({
+          type: 'error',
+          text: 'សូមបំពេញ ឈ្មោះគ្រឿងបរិក្ខារផ្ទះ និងតម្លៃលក់ឱ្យបានគ្រប់គ្រាន់',
+        });
+        return;
+      }
+    } else if (!cleanBrand || !cleanModel || !cleanImei || !sellPrice) {
       setFeedback({
         type: 'error',
         text: 'សូមបំពេញ ម៉ាក ម៉ូដែល លេខ IMEI និងតម្លៃលក់ឱ្យបានគ្រប់គ្រាន់',
@@ -398,6 +472,87 @@ function StockInContent() {
 
     setSaving(true);
     try {
+      const combinedNotes = [
+        supplier ? `ប្រភព: ${supplier}` : '',
+        purchaseDate ? `កាលបរិច្ឆេទទិញ: ${purchaseDate}` : '',
+        notes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      if (isAppliance) {
+        const normalizedStatus = normalizeAccessoryStatus(status);
+        const appliancePayload = {
+          name: cleanModel,
+          brand: cleanBrand || 'HM',
+          category: 'home_appliance',
+          color: color.trim() || null,
+          color_hex: colorHex || null,
+          cost_price: costNum,
+          sell_price: sellNum,
+          stock_qty: qtyNum,
+          status: normalizedStatus,
+          image_url: imageUrl.trim() || null,
+          notes: combinedNotes || null,
+        };
+
+        if (isEditMode && editId) {
+          const { error: updateError } = await supabase
+            .from('accessories')
+            .update(appliancePayload)
+            .eq('id', editId);
+
+          if (updateError) throw new Error(updateError.message);
+
+          setFeedback({
+            type: 'success',
+            text: `បានកែប្រែ «${cleanModel}» រួចរាល់!`,
+          });
+          return;
+        }
+
+        const { error: insertError } = await supabase.from('accessories').insert(appliancePayload);
+        if (insertError) throw new Error(insertError.message);
+
+        try {
+          const authHeaders = await getStaffAuthHeaders();
+          await fetch('/api/telegram/notify', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+              event: 'stock_in',
+              title: `${cleanBrand || 'HM'} ${cleanModel}`,
+              category: 'គ្រឿងបរិក្ខារផ្ទះ',
+              color: color.trim() || '-',
+              quantity: qtyNum,
+              costPrice: costNum,
+              sellPrice: sellNum,
+              notes: combinedNotes || undefined,
+            }),
+          });
+        } catch {
+          // មិនឱ្យរំខានការរក្សាទុកស្តុកទេ
+        }
+
+        setFeedback({
+          type: 'success',
+          text: `រក្សាទុក «${cleanModel}» (${qtyNum} គ្រឿង) ចូលស្តុករួចរាល់!`,
+        });
+
+        setNotes('');
+        if (!keepBatchInfo) {
+          setModelName('');
+          setStockQty('1');
+          setColor('');
+          setColorHex('#CBD5E1');
+          setCostPrice('');
+          setSellPrice('');
+          setImageUrl('');
+          setImageBroken(false);
+        }
+        return;
+      }
+
       let modelId = selectedModelId;
 
       if (!modelId) {
@@ -427,14 +582,6 @@ function StockInContent() {
           ]);
         }
       }
-
-      const combinedNotes = [
-        supplier ? `ប្រភព: ${supplier}` : '',
-        purchaseDate ? `កាលបរិច្ឆេទទិញ: ${purchaseDate}` : '',
-        notes.trim(),
-      ]
-        .filter(Boolean)
-        .join(' | ');
 
       const payload = {
         model_id: modelId,
@@ -545,9 +692,13 @@ function StockInContent() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-bold text-[#0b1322]">
-              {isEditMode ? 'កែប្រែទូរស័ព្ទក្នុងស្តុក (Edit)' : 'ទិញចូលស្តុក (Stock In)'}
+              {isEditMode
+                ? isAppliance
+                  ? 'កែប្រែគ្រឿងបរិក្ខារផ្ទះ (Edit)'
+                  : 'កែប្រែទូរស័ព្ទក្នុងស្តុក (Edit)'
+                : 'ទិញចូលស្តុក (Stock In)'}
             </h1>
             {isEditMode && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-[#d4af37]/60 px-2.5 py-0.5 text-[11px] font-bold text-[#7a5410]">
@@ -557,13 +708,43 @@ function StockInContent() {
             )}
           </div>
           <p className="text-sm text-slate-500">
-            {isEditMode
+            {isAppliance
+              ? 'បញ្ចូល ឬកែប្រែគ្រឿងបរិក្ខារផ្ទះ (ចំនួន ពណ៌ រូបភាព និងតម្លៃ) សម្រាប់ ហាង ហ៊ា ម៉ៅ'
+              : isEditMode
               ? 'កែប្រែពណ៌ រូបភាព តម្លៃ ឬស្ថានភាពទូរស័ព្ទដែលមានស្រាប់នៅក្នុងកន្លែងតែមួយ'
               : 'បញ្ចូលទូរស័ព្ទថ្មី ប្រភពផ្គត់ផ្គង់ រូបភាព និងលេខ IMEI សម្រាប់ ហាង ហ៊ា ម៉ៅ'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Kind Switcher */}
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => handleSwitchKind('phone')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                !isAppliance
+                  ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
+                  : 'text-slate-600 hover:text-[#0b1322]'
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>ទូរស័ព្ទ (IMEI)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchKind('appliance')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                isAppliance
+                  ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
+                  : 'text-slate-600 hover:text-[#0b1322]'
+              }`}
+            >
+              <Plug className="h-3.5 w-3.5" />
+              <span>គ្រឿងបរិក្ខារផ្ទះ</span>
+            </button>
+          </div>
+
           {isEditMode && (
             <button
               type="button"
@@ -575,11 +756,11 @@ function StockInContent() {
             </button>
           )}
           <Link
-            href="/stock"
+            href={isAppliance ? '/accessories' : '/stock'}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition shadow-xs"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>ត្រឡប់ទៅស្តុក</span>
+            <span>{isAppliance ? 'ទៅគ្រឿងបរិក្ខារ' : 'ត្រឡប់ទៅស្តុក'}</span>
           </Link>
         </div>
       </div>
@@ -616,15 +797,15 @@ function StockInContent() {
         <form onSubmit={handleSubmit} className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
           {/* Left: Main Form */}
           <div className="xl:col-span-2 space-y-5">
-            {/* Card 1: Model & IMEI */}
+            {/* Card 1: Model / Appliance & IMEI */}
             <section className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-[#0b1322]">
                   <Sparkles className="h-4 w-4 text-[#b88b1e]" />
-                  <span>ម៉ូដែល និងលេខ IMEI</span>
+                  <span>{isAppliance ? 'ព័ត៌មានគ្រឿងបរិក្ខារផ្ទះ' : 'ម៉ូដែល និងលេខ IMEI'}</span>
                 </div>
 
-                {models.length > 0 && (
+                {!isAppliance && models.length > 0 && (
                   <select
                     value={selectedModelId}
                     onChange={(e) => handleSelectPresetModel(e.target.value)}
@@ -643,7 +824,7 @@ function StockInContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    ម៉ាក (Brand) *
+                    ម៉ាក (Brand) {isAppliance ? '' : '*'}
                   </label>
                   <input
                     type="text"
@@ -652,14 +833,14 @@ function StockInContent() {
                       setSelectedModelId('');
                       setBrand(e.target.value);
                     }}
-                    placeholder="Apple"
+                    placeholder={isAppliance ? 'HM / Xiaomi / Philips' : 'Apple'}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    ឈ្មោះម៉ូដែល (Model Name) *
+                    {isAppliance ? 'ឈ្មោះគ្រឿងបរិក្ខារផ្ទះ *' : 'ឈ្មោះម៉ូដែល (Model Name) *'}
                   </label>
                   <input
                     type="text"
@@ -668,51 +849,68 @@ function StockInContent() {
                       setSelectedModelId('');
                       setModelName(e.target.value);
                     }}
-                    placeholder="ឧ. iPhone 18 Pro Max"
+                    placeholder={isAppliance ? 'ឧ. កំសៀវដាំទឹក / កង្ហារបញ្ចុះកម្ដៅ' : 'ឧ. iPhone 18 Pro Max'}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  លេខ IMEI *
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    value={imei}
-                    onChange={(e) => setImei(e.target.value)}
-                    placeholder="ស្កេន ឬវាយលេខ IMEI 15 ខ្ទង់..."
-                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50/40 px-4 py-2.5 text-sm font-mono focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowScanner(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shrink-0"
-                  >
-                    <ScanBarcode className="h-4 w-4 text-[#d4af37]" />
-                    <span>ស្កេនកាមេរ៉ា</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {!isAppliance && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    ទំហំ (Storage)
+                    លេខ IMEI *
                   </label>
-                  <select
-                    value={storage}
-                    onChange={(e) => setStorage(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                  >
-                    <option value="128GB">128GB</option>
-                    <option value="256GB">256GB</option>
-                    <option value="512GB">512GB</option>
-                    <option value="1TB">1TB</option>
-                  </select>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={imei}
+                      onChange={(e) => setImei(e.target.value)}
+                      placeholder="ស្កេន ឬវាយលេខ IMEI 15 ខ្ទង់..."
+                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50/40 px-4 py-2.5 text-sm font-mono focus:bg-white focus:border-[#d4af37] focus:outline-none transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowScanner(true)}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition shrink-0"
+                    >
+                      <ScanBarcode className="h-4 w-4 text-[#d4af37]" />
+                      <span>ស្កេនកាមេរ៉ា</span>
+                    </button>
+                  </div>
                 </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {isAppliance ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ចំនួន (Qty) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={stockQty}
+                      onChange={(e) => setStockQty(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ទំហំ (Storage)
+                    </label>
+                    <select
+                      value={storage}
+                      onChange={(e) => setStorage(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                    >
+                      <option value="128GB">128GB</option>
+                      <option value="256GB">256GB</option>
+                      <option value="512GB">512GB</option>
+                      <option value="1TB">1TB</option>
+                    </select>
+                  </div>
+                )}
 
                 <div className="col-span-2 sm:col-span-1">
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -742,34 +940,38 @@ function StockInContent() {
                   </datalist>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    ស្ថានភាព
-                  </label>
-                  <select
-                    value={condition}
-                    onChange={(e) => setCondition(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                  >
-                    <option value="ថ្មី (New)">ថ្មី (New)</option>
-                    <option value="មួយទឹក (Used)">មួយទឹក (Used)</option>
-                    <option value="បើកប្រអប់ (Open Box)">បើកប្រអប់ (Open Box)</option>
-                  </select>
-                </div>
+                {!isAppliance && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        ស្ថានភាព
+                      </label>
+                      <select
+                        value={condition}
+                        onChange={(e) => setCondition(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                      >
+                        <option value="ថ្មី (New)">ថ្មី (New)</option>
+                        <option value="មួយទឹក (Used)">មួយទឹក (Used)</option>
+                        <option value="បើកប្រអប់ (Open Box)">បើកប្រអប់ (Open Box)</option>
+                      </select>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    ថ្ម (%)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={batteryHealth}
-                    onChange={(e) => setBatteryHealth(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
-                  />
-                </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        ថ្ម (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={batteryHealth}
+                        onChange={(e) => setBatteryHealth(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Grouped Quick Color Chips */}
@@ -882,7 +1084,9 @@ function StockInContent() {
                 </div>
               )}
 
-              <div className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3.5`}>
+              <div
+                className={`grid grid-cols-1 ${isEditMode ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3.5`}
+              >
                 <div>
                   <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
                     <Truck className="h-3.5 w-3.5 text-[#b88b1e]" />
@@ -926,6 +1130,7 @@ function StockInContent() {
                       <option value="in_stock">ក្នុងស្តុក (In Stock)</option>
                       <option value="sold">លក់ហើយ (Sold)</option>
                       <option value="reserved">កក់ទុក (Reserved)</option>
+                      {isAppliance && <option value="warranty">ធានា (Warranty)</option>}
                     </select>
                   </div>
                 )}
@@ -948,7 +1153,7 @@ function StockInContent() {
                     {imageUrl.trim() && !imageBroken ? (
                       <img
                         src={imageUrl.trim()}
-                        alt={modelName || 'Phone preview'}
+                        alt={modelName || 'Preview'}
                         className="h-full w-full object-contain p-1.5"
                         onError={() => setImageBroken(true)}
                       />
@@ -1073,7 +1278,7 @@ function StockInContent() {
                 មើលជាមុន (Preview)
               </span>
               <span className="rounded-full bg-[#0b1322] px-2.5 py-0.5 text-[10px] font-semibold text-[#fceabb]">
-                {condition}
+                {isAppliance ? 'គ្រឿងបរិក្ខារផ្ទះ' : condition}
               </span>
             </div>
 
@@ -1082,20 +1287,22 @@ function StockInContent() {
                 {imageUrl.trim() && !imageBroken ? (
                   <img
                     src={imageUrl.trim()}
-                    alt={modelName || 'Phone preview'}
+                    alt={modelName || 'Preview'}
                     className="h-full w-full object-contain p-1"
                     onError={() => setImageBroken(true)}
                   />
+                ) : isAppliance ? (
+                  <Plug className="h-7 w-7 text-slate-300" />
                 ) : (
                   <Smartphone className="h-7 w-7 text-slate-300" />
                 )}
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-bold text-[#0b1322] truncate">
-                  {brand || 'Brand'} {modelName || 'Model Name'}
+                  {brand || 'Brand'} {modelName || (isAppliance ? 'ឈ្មោះគ្រឿង' : 'Model Name')}
                 </p>
                 <p className="flex items-center gap-1.5 text-xs text-slate-500 flex-wrap">
-                  <span>{storage}</span>
+                  <span>{isAppliance ? `${qtyNum} គ្រឿង` : storage}</span>
                   <span>•</span>
                   <span className="inline-flex items-center gap-1">
                     <span
@@ -1104,12 +1311,18 @@ function StockInContent() {
                     />
                     {color || '-'}
                   </span>
-                  <span>•</span>
-                  <span>ថ្ម {batteryHealth || 0}%</span>
+                  {!isAppliance && (
+                    <>
+                      <span>•</span>
+                      <span>ថ្ម {batteryHealth || 0}%</span>
+                    </>
+                  )}
                 </p>
-                <p className="text-[11px] font-mono text-slate-400 truncate">
-                  IMEI: {imei || '—'}
-                </p>
+                {!isAppliance && (
+                  <p className="text-[11px] font-mono text-slate-400 truncate">
+                    IMEI: {imei || '—'}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1143,7 +1356,7 @@ function StockInContent() {
                 />
                 <span className="flex items-center gap-1">
                   <Repeat className="h-3.5 w-3.5 text-[#b88b1e] shrink-0" />
-                  រក្សាម៉ូដែល និងតម្លៃទុកសម្រាប់ IMEI បន្ទាប់
+                  រក្សាម៉ូដែល និងតម្លៃទុកសម្រាប់បន្ទាប់
                 </span>
               </label>
             )}
