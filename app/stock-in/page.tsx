@@ -91,7 +91,9 @@ const APPLIANCE_SUBCATEGORY_GROUPS = [
   },
 ] as const;
 
-const APPLIANCE_SUBCATEGORIES = APPLIANCE_SUBCATEGORY_GROUPS.flatMap((g) => g.items);
+const APPLIANCE_SUBCATEGORIES: string[] = APPLIANCE_SUBCATEGORY_GROUPS.flatMap((g) => [
+  ...g.items,
+]);
 
 const WARRANTY_OPTIONS = ['គ្មានធានា', '3 ខែ', '6 ខែ', '12 ខែ', '24 ខែ'];
 
