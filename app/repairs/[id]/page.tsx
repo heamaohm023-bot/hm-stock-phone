@@ -22,8 +22,6 @@ import {
   Package,
 } from 'lucide-react';
 
-export const dynamic = 'force-dynamic';
-
 type RepairStatus =
   | 'received'
   | 'checking'
