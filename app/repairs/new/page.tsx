@@ -9,9 +9,6 @@ import {
   Save,
   Wrench,
   User,
-  Smartphone,
-  Headphones,
-  Plug,
   CheckCircle2,
   X,
   RotateCcw,
@@ -20,13 +17,19 @@ import {
   DollarSign,
 } from 'lucide-react';
 
-type DeviceType = 'phone' | 'accessory' | 'appliance';
-
-const BRAND_SUGGESTIONS: Record<DeviceType, string[]> = {
-  phone: ['Apple', 'Samsung', 'OPPO', 'vivo', 'Xiaomi', 'HONOR', 'Huawei', 'Realme'],
-  accessory: ['Apple', 'Samsung', 'Anker', 'Baseus', 'UGREEN', 'JBL', 'Sony'],
-  appliance: ['HM', 'Xiaomi', 'Philips', 'Panasonic', 'LG', 'Samsung', 'Toshiba'],
-};
+const BRAND_SUGGESTIONS = [
+  'Apple',
+  'Samsung',
+  'OPPO',
+  'vivo',
+  'Xiaomi',
+  'HONOR',
+  'Huawei',
+  'Realme',
+  'HM',
+  'Anker',
+  'Baseus',
+];
 
 const QUICK_COLORS = [
   { name: 'Black', hex: '#18181b' },
@@ -41,33 +44,17 @@ const QUICK_COLORS = [
 
 const STORAGE_OPTIONS = ['64GB', '128GB', '256GB', '512GB', '1TB'];
 
-const QUICK_ISSUES: Record<DeviceType, string[]> = {
-  phone: [
-    'បែកអេក្រង់',
-    'ថ្មស្រុត / រហ័សអស់ថ្ម',
-    'ចូលទឹក',
-    'រន្ធសាកមិនចូល',
-    'មីក្រូ / Speaker ស្អក',
-    'កាមេរ៉ាព្រិល / ញ័រ',
-    'ប៊ូតុងសំឡេង / Power ខូច',
-    'ជាប់ iCloud / Passcode',
-  ],
-  accessory: [
-    'កាសឮម្ខាង',
-    'ខ្សែសាកដាច់ / មិនចូលភ្លើង',
-    'Power Bank មិនសាក',
-    'ឆ្នាំងសាកក្ដៅខ្លាំង',
-    'ប៊្លូធូសមិនភ្ជាប់',
-  ],
-  appliance: [
-    'មិនបើកភ្លើង',
-    'មិនក្ដៅ / មិនត្រជាក់',
-    'លោត Breaker / ឆ្លងភ្លើង',
-    'មានសំឡេងរំខានខ្លាំង',
-    'ជ្រាបទឹក',
-    'តេឡេ / ប៊ូតុងមិនដំណើរការ',
-  ],
-};
+const QUICK_ISSUES = [
+  'បែកអេក្រង់',
+  'ថ្មស្រុត / រហ័សអស់ថ្ម',
+  'ចូលទឹក',
+  'រន្ធសាកមិនចូល',
+  'មីក្រូ / Speaker ស្អក',
+  'កាមេរ៉ាព្រិល / ញ័រ',
+  'ប៊ូតុងសំឡេង / Power ខូច',
+  'ជាប់ iCloud / Passcode',
+  'មិនបើកភ្លើង',
+];
 
 const WARRANTY_DAYS_OPTIONS = [0, 7, 15, 30, 60, 90];
 
@@ -93,7 +80,6 @@ export default function NewRepairPage() {
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [deviceType, setDeviceType] = useState<DeviceType>('phone');
   const [brand, setBrand] = useState('Apple');
   const [modelName, setModelName] = useState('');
   const [storage, setStorage] = useState('');
@@ -118,12 +104,6 @@ export default function NewRepairPage() {
   useEffect(() => {
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     setPromisedAt(tomorrow);
-
-    const params = new URLSearchParams(window.location.search);
-    const t = params.get('type');
-    if (t === 'phone' || t === 'accessory' || t === 'appliance') {
-      handleSwitchDeviceType(t);
-    }
   }, []);
 
   useEffect(() => {
@@ -145,18 +125,6 @@ export default function NewRepairPage() {
     return () => clearTimeout(t);
   }, [feedback]);
 
-  function handleSwitchDeviceType(next: DeviceType) {
-    setDeviceType(next);
-    setIntakeChecklist([]);
-    setIssueSummary('');
-    setStorage('');
-    setModelName('');
-    setPasscodeNote('');
-    if (next === 'phone') setBrand('Apple');
-    else if (next === 'appliance') setBrand('HM');
-    else setBrand('');
-  }
-
   function toggleIssueChip(item: string) {
     const exists = intakeChecklist.includes(item);
     const nextList = exists
@@ -172,7 +140,7 @@ export default function NewRepairPage() {
   function handleReset() {
     setCustomerName('');
     setCustomerPhone('');
-    setBrand(deviceType === 'appliance' ? 'HM' : deviceType === 'phone' ? 'Apple' : '');
+    setBrand('Apple');
     setModelName('');
     setStorage('');
     setColor('');
@@ -192,9 +160,7 @@ export default function NewRepairPage() {
   const laborNum = Number(laborFee || 0);
   const balanceDue = Math.max(0, laborNum - depositNum);
   const finalModelDisplay =
-    deviceType === 'phone' && storage && modelName.trim()
-      ? `${modelName.trim()} (${storage})`
-      : modelName.trim();
+    storage && modelName.trim() ? `${modelName.trim()} (${storage})` : modelName.trim();
 
   async function generateTicketNo() {
     const prefix = buildTicketPrefix();
@@ -232,10 +198,7 @@ export default function NewRepairPage() {
       return;
     }
 
-    const finalModelName =
-      deviceType === 'phone' && storage
-        ? `${modelName.trim()} (${storage})`
-        : modelName.trim();
+    const finalModelName = storage ? `${modelName.trim()} (${storage})` : modelName.trim();
 
     setSaving(true);
     try {
@@ -247,12 +210,12 @@ export default function NewRepairPage() {
           ticket_no: ticketNo,
           customer_name: customerName.trim(),
           customer_phone: customerPhone.trim(),
-          device_type: deviceType,
+          device_type: 'phone',
           brand: brand.trim() || null,
           model_name: finalModelName,
           color: color.trim() || null,
           imei_or_serial: imeiOrSerial.trim() || null,
-          passcode_note: deviceType === 'phone' ? passcodeNote.trim() || null : null,
+          passcode_note: passcodeNote.trim() || null,
           issue_summary: finalIssue,
           intake_checklist: intakeChecklist,
           technician_name: technicianName.trim() || null,
@@ -317,59 +280,16 @@ export default function NewRepairPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-[#0b1322]">ទទួលគ្រឿងជួសជុលថ្មី (New Repair)</h1>
-          <p className="text-sm text-slate-500">
-            កត់សំបុត្រជួសជុលសម្រាប់ ហាង ហ៊ា ម៉ៅ (ទូរស័ព្ទ, គ្រឿងបន្លាស់, គ្រឿងបរិក្ខារផ្ទះ)
-          </p>
+          <p className="text-sm text-slate-500">កត់សំបុត្រជួសជុលសម្រាប់ ហាង ហ៊ា ម៉ៅ</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
-            <button
-              type="button"
-              onClick={() => handleSwitchDeviceType('phone')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                deviceType === 'phone'
-                  ? 'bg-[#0b1322] text-[#fceabb]'
-                  : 'text-slate-600 hover:text-[#0b1322]'
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span>ទូរស័ព្ទ</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchDeviceType('accessory')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                deviceType === 'accessory'
-                  ? 'bg-[#0b1322] text-[#fceabb]'
-                  : 'text-slate-600 hover:text-[#0b1322]'
-              }`}
-            >
-              <Headphones className="h-3.5 w-3.5" />
-              <span>គ្រឿងបន្លាស់</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchDeviceType('appliance')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                deviceType === 'appliance'
-                  ? 'bg-[#0b1322] text-[#fceabb]'
-                  : 'text-slate-600 hover:text-[#0b1322]'
-              }`}
-            >
-              <Plug className="h-3.5 w-3.5" />
-              <span>គ្រឿងបរិក្ខារផ្ទះ</span>
-            </button>
-          </div>
-
-          <Link
-            href="/repairs"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span>បញ្ជីជួសជុល</span>
-          </Link>
-        </div>
+        <Link
+          href="/repairs"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>បញ្ជីជួសជុល</span>
+        </Link>
       </div>
 
       {feedback && (
@@ -445,7 +365,7 @@ export default function NewRepairPage() {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {BRAND_SUGGESTIONS[deviceType].map((b) => {
+                  {BRAND_SUGGESTIONS.map((b) => {
                     const active = brand.toLowerCase() === b.toLowerCase();
                     return (
                       <button
@@ -484,27 +404,25 @@ export default function NewRepairPage() {
                   ))}
                 </datalist>
 
-                {deviceType === 'phone' && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    {STORAGE_OPTIONS.map((sz) => {
-                      const active = storage === sz;
-                      return (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => setStorage(active ? '' : sz)}
-                          className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
-                            active
-                              ? 'border-[#d4af37] bg-amber-50 text-[#8a650d]'
-                              : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
-                          }`}
-                        >
-                          {sz}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {STORAGE_OPTIONS.map((sz) => {
+                    const active = storage === sz;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setStorage(active ? '' : sz)}
+                        className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition ${
+                          active
+                            ? 'border-[#d4af37] bg-amber-50 text-[#8a650d]'
+                            : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* ពណ៌ */}
@@ -514,7 +432,7 @@ export default function NewRepairPage() {
                   type="text"
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
-                  placeholder={deviceType === 'phone' ? 'Natural Titanium' : 'ស / ខ្មៅ / ទឹកប្រាក់'}
+                  placeholder="Natural Titanium"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -539,10 +457,10 @@ export default function NewRepairPage() {
               </div>
             </div>
 
-            <div className={`grid grid-cols-1 gap-3.5 ${deviceType === 'phone' ? 'sm:grid-cols-2' : ''}`}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {deviceType === 'phone' ? 'IMEI / Serial' : 'Serial / SKU'}
+                  IMEI / Serial / SKU
                 </label>
                 <input
                   type="text"
@@ -553,20 +471,18 @@ export default function NewRepairPage() {
                 />
               </div>
 
-              {deviceType === 'phone' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Passcode / កំណត់សុវត្ថិភាព
-                  </label>
-                  <input
-                    type="text"
-                    value={passcodeNote}
-                    onChange={(e) => setPasscodeNote(e.target.value)}
-                    placeholder="ឧ. 123456 ឬ មិនបាច់បើក"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
-                  />
-                </div>
-              )}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Passcode / កំណត់សុវត្ថិភាព
+                </label>
+                <input
+                  type="text"
+                  value={passcodeNote}
+                  onChange={(e) => setPasscodeNote(e.target.value)}
+                  placeholder="ឧ. 123456 ឬ មិនបាច់បើក"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -581,7 +497,7 @@ export default function NewRepairPage() {
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
               />
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_ISSUES[deviceType].map((item) => {
+                {QUICK_ISSUES.map((item) => {
                   const active = intakeChecklist.includes(item);
                   return (
                     <button
