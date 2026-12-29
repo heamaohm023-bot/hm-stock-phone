@@ -29,8 +29,8 @@ const kantumruy = Kantumruy_Pro({
 const navItems = [
   { href: '/', label: 'ទំព័រដើម', icon: LayoutGrid },
   { href: '/pos', label: 'លក់ចេញ (POS)', icon: ShoppingCart },
-  { href: '/stock', label: 'ស្តុក', icon: Smartphone },
-  { href: '/stock-in', label: 'ទិញចូល', icon: PlusCircle },
+  { href: '/stock', label: 'គ្រប់គ្រងស្តុក', icon: Smartphone },
+  { href: '/stock-in', label: 'ទិញចូលស្តុក', icon: PlusCircle },
   { href: '/accessories', label: 'គ្រឿងបន្លាស់ & បរិក្ខារផ្ទះ', icon: Headphones },
   { href: '/repairs', label: 'ជួសជុល', icon: Wrench },
   { href: '/warranty', label: 'ធានា & វិក្កយបត្រ', icon: ShieldCheck },
