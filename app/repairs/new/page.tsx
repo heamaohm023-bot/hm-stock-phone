@@ -118,6 +118,12 @@ export default function NewRepairPage() {
   useEffect(() => {
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     setPromisedAt(tomorrow);
+
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('type');
+    if (t === 'phone' || t === 'accessory' || t === 'appliance') {
+      handleSwitchDeviceType(t);
+    }
   }, []);
 
   useEffect(() => {
@@ -142,9 +148,12 @@ export default function NewRepairPage() {
   function handleSwitchDeviceType(next: DeviceType) {
     setDeviceType(next);
     setIntakeChecklist([]);
-    if (next !== 'phone') setStorage('');
-    if (next === 'appliance') setBrand('HM');
-    else if (next === 'phone') setBrand('Apple');
+    setIssueSummary('');
+    setStorage('');
+    setModelName('');
+    setPasscodeNote('');
+    if (next === 'phone') setBrand('Apple');
+    else if (next === 'appliance') setBrand('HM');
     else setBrand('');
   }
 
@@ -243,7 +252,7 @@ export default function NewRepairPage() {
           model_name: finalModelName,
           color: color.trim() || null,
           imei_or_serial: imeiOrSerial.trim() || null,
-          passcode_note: passcodeNote.trim() || null,
+          passcode_note: deviceType === 'phone' ? passcodeNote.trim() || null : null,
           issue_summary: finalIssue,
           intake_checklist: intakeChecklist,
           technician_name: technicianName.trim() || null,
@@ -505,7 +514,7 @@ export default function NewRepairPage() {
                   type="text"
                   value={color}
                   onChange={(e) => setColor(e.target.value)}
-                  placeholder="Natural Titanium"
+                  placeholder={deviceType === 'phone' ? 'Natural Titanium' : 'ស / ខ្មៅ / ទឹកប្រាក់'}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -530,10 +539,10 @@ export default function NewRepairPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className={`grid grid-cols-1 gap-3.5 ${deviceType === 'phone' ? 'sm:grid-cols-2' : ''}`}>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  IMEI / Serial / SKU
+                  {deviceType === 'phone' ? 'IMEI / Serial' : 'Serial / SKU'}
                 </label>
                 <input
                   type="text"
@@ -543,18 +552,21 @@ export default function NewRepairPage() {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm font-mono focus:bg-white focus:border-[#d4af37] focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Passcode / កំណត់សុវត្ថិភាព
-                </label>
-                <input
-                  type="text"
-                  value={passcodeNote}
-                  onChange={(e) => setPasscodeNote(e.target.value)}
-                  placeholder="ឧ. 123456 ឬ មិនបាច់បើក"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
-                />
-              </div>
+
+              {deviceType === 'phone' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Passcode / កំណត់សុវត្ថិភាព
+                  </label>
+                  <input
+                    type="text"
+                    value={passcodeNote}
+                    onChange={(e) => setPasscodeNote(e.target.value)}
+                    placeholder="ឧ. 123456 ឬ មិនបាច់បើក"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2.5 text-sm focus:bg-white focus:border-[#d4af37] focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
