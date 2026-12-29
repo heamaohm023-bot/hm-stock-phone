@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -21,6 +21,8 @@ import {
   Save,
   Package,
 } from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
 
 type RepairStatus =
   | 'received'
@@ -136,7 +138,7 @@ async function getStaffAuthHeaders(): Promise<HeadersInit> {
   };
 }
 
-export default function RepairDetailPage() {
+function RepairDetailContent() {
   const params = useParams();
   const ticketId = String(params?.id || '');
 
@@ -783,5 +785,19 @@ export default function RepairDetailPage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+export default function RepairDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+          កំពុងផ្ទុកព័ត៌មានសំបុត្រជួសជុល...
+        </div>
+      }
+    >
+      <RepairDetailContent />
+    </Suspense>
   );
 }
