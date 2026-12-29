@@ -70,7 +70,7 @@ export async function requireStaffAuth(req: Request): Promise<AuthResult> {
       return {
         ok: false,
         status: 401,
-        error: 'Unauthorized: Invalid or expired token',
+        error: `Unauthorized: ${error?.message || 'Invalid or expired token'}`,
       };
     }
 
