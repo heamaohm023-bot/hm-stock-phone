@@ -51,14 +51,47 @@ const SUPPLIERS = [
   'ផ្សេងៗ',
 ];
 
-const APPLIANCE_SUBCATEGORIES = [
-  'កង្ហារ',
-  'កំសៀវដាំទឹក',
-  'ម៉ាស៊ីនបូមធូលី',
-  'ឆ្នាំងបញ្ចុះកម្ដៅ',
-  'ម៉ាស៊ីនឆុងកាហ្វេ',
-  'ផ្សេងៗ',
-];
+const APPLIANCE_SUBCATEGORY_GROUPS = [
+  {
+    group: '១. គ្រឿងបរិក្ខារផ្ទះបាយ (Kitchen Appliances)',
+    items: [
+      'ចង្ក្រានអគ្គិសនី / ចង្ក្រានម៉ាញ៉េទិច',
+      'ឆ្នាំងបាយអគ្គិសនី / ឆ្នាំងបញ្ចុះកម្ដៅ',
+      'កំសៀវដាំទឹកអគ្គិសនី',
+      'ម៉ាស៊ីនឆុងកាហ្វេ / ក្រឡុក / ច្របាច់ផ្លែឈើ',
+      'មីក្រូវ៉េវ / ឡដុត',
+      'ទូទឹកកក / ទូក្លាសេ',
+      'ម៉ាស៊ីនលាងចាន / បូមផ្សែងផ្ទះបាយ',
+    ],
+  },
+  {
+    group: '២. គ្រឿងសម្អាត និងថែទាំសម្លៀកបំពាក់',
+    items: [
+      'ម៉ាស៊ីនបូមធូលី (ដៃចល័ត / Robot)',
+      'ម៉ាស៊ីនបោកគក់ / សម្ងួតខោអាវ',
+      'ឆ្នាំងអ៊ុត / ចំហាយអ៊ុតសម្លៀកបំពាក់',
+    ],
+  },
+  {
+    group: '៣. គ្រឿងបរិក្ខារបរិយាកាស និងទឹក',
+    items: [
+      'កង្ហារ (ធម្មតា / អ័ព្ទ / បញ្ចុះកម្ដៅ)',
+      'ម៉ាស៊ីនត្រជាក់ (Air Conditioner)',
+      'ម៉ាស៊ីនបន្សុទ្ធខ្យល់ / កាត់សំណើម',
+      'ម៉ាស៊ីនទឹកក្ដៅ-ត្រជាក់ / ចម្រោះទឹក',
+    ],
+  },
+  {
+    group: '៤. គ្រឿងអេឡិចត្រូនិកកម្សាន្ត និងប្រើប្រាស់ទូទៅ',
+    items: [
+      'ទូរទស្សន៍ / Speaker / Soundbar',
+      'អំពូលភ្លើងឆ្លាតវៃ / Smart Home',
+      'ផ្សេងៗ',
+    ],
+  },
+] as const;
+
+const APPLIANCE_SUBCATEGORIES = APPLIANCE_SUBCATEGORY_GROUPS.flatMap((g) => g.items);
 
 const WARRANTY_OPTIONS = ['គ្មានធានា', '3 ខែ', '6 ខែ', '12 ខែ', '24 ខែ'];
 
@@ -147,11 +180,41 @@ const QUICK_NOTES = [
   'គ្រឿងស្អាត 99%',
 ];
 
+const APPLIANCE_QUICK_NOTES = [
+  'ធានាផ្លូវការ',
+  'ធានាហាង 3 ខែ',
+  'ធានាហាង 6 ខែ',
+  'ធានាហាង 12 ខែ',
+  'ភ្លើង 220V ស្តង់ដារ',
+  'សន្សំសំចៃភ្លើង',
+  'គ្រឿងថ្មី 100%',
+  'ប្រអប់ដើមពេញលេញ',
+  'គ្មានប្រអប់',
+  'ថែមខ្សែភ្លើង',
+  'ថែមតេឡេបញ្ជា',
+  'ថែមតម្រង / Filter',
+  'ថែមសៀវភៅណែនាំ',
+  'ថែមក្បាលដោត',
+  'បើកតេស្តរួច',
+  'បើកប្រអប់ (Open Box)',
+  'គ្រឿងតាំង (Display)',
+  'ស្នាមតិចនៅគែម',
+  'ស្នាមស្រាលលើតួ',
+  'ស្នាមកោសតិចតួច',
+  'ដាក់តម្លៃពិសេស',
+  'ស្តុកមានកំណត់',
+];
+
 const PRESET_IMAGES = [
   { label: 'មិនជ្រើសរើស', value: '' },
   { label: 'iPhone 18 Pro Max', value: '/phones/iphone-18-pro-max.png' },
   { label: 'iPhone 17 Pro Max', value: '/phones/iphone-17-pro-max.png' },
   { label: 'Galaxy S25 Ultra', value: '/phones/galaxy-s25-ultra.png' },
+];
+
+const APPLIANCE_PRESET_IMAGES = [
+  { label: 'មិនជ្រើសរើស', value: '' },
+  { label: 'ផ្ទាល់ខ្លួន (URL ឬ path ក្នុង public/)', value: 'custom' },
 ];
 
 function parseCombinedNotes(raw?: string | null) {
@@ -239,7 +302,7 @@ function StockInContent() {
   const [brand, setBrand] = useState(initialKind === 'appliance' ? 'HM' : 'Apple');
   const [modelName, setModelName] = useState('');
   const [sku, setSku] = useState('');
-  const [applianceType, setApplianceType] = useState(APPLIANCE_SUBCATEGORIES[0]);
+  const [applianceType, setApplianceType] = useState<string>(APPLIANCE_SUBCATEGORIES[0]);
   const [warranty, setWarranty] = useState(WARRANTY_OPTIONS[2]);
   const [imei, setImei] = useState('');
   const [storage, setStorage] = useState('256GB');
@@ -399,7 +462,7 @@ function StockInContent() {
       setBrand('HM');
       setImei('');
       setColorGroup('appliance');
-      if (!sku) setSku(generateSkuCode('HM', applianceType));
+      if (!sku) setSku(generateSkuCode('HM', 'APP'));
     } else {
       setBrand('Apple');
       setSku('');
@@ -488,7 +551,7 @@ function StockInContent() {
     setSelectedModelId('');
     setBrand(isAppliance ? 'HM' : 'Apple');
     setModelName('');
-    setSku(isAppliance ? generateSkuCode('HM', applianceType) : '');
+    setSku(isAppliance ? generateSkuCode('HM', 'APP') : '');
     setImei('');
     setStorage('256GB');
     setStockQty('1');
@@ -507,10 +570,14 @@ function StockInContent() {
     setFeedback(null);
   }
 
-  const visibleColors =
-    colorGroup === 'all'
-      ? QUICK_COLORS.filter((c) => POPULAR_COLOR_LABELS.includes(c.label))
-      : QUICK_COLORS.filter((c) => c.groups.includes(colorGroup));
+  const visibleColors = isAppliance
+    ? QUICK_COLORS.filter((c) => c.groups.includes('appliance'))
+    : colorGroup === 'all'
+    ? QUICK_COLORS.filter((c) => POPULAR_COLOR_LABELS.includes(c.label))
+    : QUICK_COLORS.filter((c) => c.groups.includes(colorGroup));
+
+  const activePresetImages = isAppliance ? APPLIANCE_PRESET_IMAGES : PRESET_IMAGES;
+  const activeQuickNotes = isAppliance ? APPLIANCE_QUICK_NOTES : QUICK_NOTES;
 
   const costNum = Number(costPrice || 0);
   const sellNum = Number(sellPrice || 0);
@@ -560,7 +627,7 @@ function StockInContent() {
 
       if (isAppliance) {
         const normalizedStatus = normalizeAccessoryStatus(status);
-        const cleanSku = sku.trim() || generateSkuCode(cleanBrand || 'HM', applianceType);
+        const cleanSku = sku.trim() || generateSkuCode(cleanBrand || 'HM', 'APP');
         const appliancePayload = {
           sku: cleanSku,
           name: cleanModel,
@@ -622,7 +689,7 @@ function StockInContent() {
         setNotes('');
         if (!keepBatchInfo) {
           setModelName('');
-          setSku(generateSkuCode(cleanBrand || 'HM', applianceType));
+          setSku(generateSkuCode(cleanBrand || 'HM', 'APP'));
           setStockQty('1');
           setColor('');
           setColorHex('#CBD5E1');
@@ -631,7 +698,7 @@ function StockInContent() {
           setImageUrl('');
           setImageBroken(false);
         } else {
-          setSku(generateSkuCode(cleanBrand || 'HM', applianceType));
+          setSku(generateSkuCode(cleanBrand || 'HM', 'APP'));
           setColor('');
           setColorHex('#CBD5E1');
         }
@@ -954,10 +1021,14 @@ function StockInContent() {
                       onChange={(e) => setApplianceType(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                     >
-                      {APPLIANCE_SUBCATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
+                      {APPLIANCE_SUBCATEGORY_GROUPS.map((grp) => (
+                        <optgroup key={grp.group} label={grp.group}>
+                          {grp.items.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                   </div>
@@ -971,12 +1042,12 @@ function StockInContent() {
                         type="text"
                         value={sku}
                         onChange={(e) => setSku(e.target.value)}
-                        placeholder="HM-FAN-1024"
+                        placeholder="HM-APP-1024"
                         className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/40 px-3 py-2.5 text-xs font-mono focus:bg-white focus:border-[#d4af37] focus:outline-none"
                       />
                       <button
                         type="button"
-                        onClick={() => setSku(generateSkuCode(brand, applianceType))}
+                        onClick={() => setSku(generateSkuCode(brand, 'APP'))}
                         title="បង្កើត SKU ស្វ័យប្រវត្តិ"
                         className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-700 hover:bg-amber-50 hover:border-[#d4af37]/60 transition shrink-0"
                       >
@@ -1093,7 +1164,7 @@ function StockInContent() {
                     />
                   </div>
                   <datalist id="color-suggestions">
-                    {QUICK_COLORS.map((c) => (
+                    {visibleColors.map((c) => (
                       <option key={c.label} value={c.label} />
                     ))}
                   </datalist>
@@ -1149,25 +1220,31 @@ function StockInContent() {
                     )}
                   </div>
 
-                  <div className="inline-flex flex-wrap rounded-xl bg-slate-200/70 p-0.5">
-                    {COLOR_TABS.map((tab) => {
-                      const active = colorGroup === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setColorGroup(tab.id)}
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                            active
-                              ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
-                              : 'text-slate-600 hover:text-[#0b1322]'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {!isAppliance ? (
+                    <div className="inline-flex flex-wrap rounded-xl bg-slate-200/70 p-0.5">
+                      {COLOR_TABS.map((tab) => {
+                        const active = colorGroup === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setColorGroup(tab.id)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                              active
+                                ? 'bg-[#0b1322] text-[#fceabb] shadow-xs'
+                                : 'text-slate-600 hover:text-[#0b1322]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <span className="rounded-lg bg-slate-200/70 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                      ពណ៌គ្រឿងផ្ទះ
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
@@ -1361,7 +1438,11 @@ function StockInContent() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <select
-                        value={PRESET_IMAGES.some((p) => p.value === imageUrl) ? imageUrl : 'custom'}
+                        value={
+                          activePresetImages.some((p) => p.value === imageUrl)
+                            ? imageUrl
+                            : 'custom'
+                        }
                         onChange={(e) => {
                           if (e.target.value !== 'custom') {
                             setImageUrl(e.target.value);
@@ -1370,12 +1451,14 @@ function StockInContent() {
                         }}
                         className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
                       >
-                        {PRESET_IMAGES.map((img) => (
+                        {activePresetImages.map((img) => (
                           <option key={img.label} value={img.value}>
                             {img.label}
                           </option>
                         ))}
-                        <option value="custom">ផ្ទាល់ខ្លួន (URL ឬ path ក្នុង public/)</option>
+                        {!isAppliance && (
+                          <option value="custom">ផ្ទាល់ខ្លួន (URL ឬ path ក្នុង public/)</option>
+                        )}
                       </select>
                       <input
                         type="text"
@@ -1384,7 +1467,11 @@ function StockInContent() {
                           setImageUrl(e.target.value);
                           setImageBroken(false);
                         }}
-                        placeholder="/phones/iphone-18-pro-max.png ឬ URL"
+                        placeholder={
+                          isAppliance
+                            ? '/appliances/fan.png ឬ URL'
+                            : '/phones/iphone-18-pro-max.png ឬ URL'
+                        }
                         className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-[#d4af37] focus:outline-none"
                       />
                     </div>
@@ -1404,8 +1491,8 @@ function StockInContent() {
                   placeholder="ឧ. គ្រឿងស្អាត ឬកំណត់បញ្ហាបន្ថែម..."
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-[#d4af37] focus:outline-none"
                 />
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_NOTES.map((item) => {
+                <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+                  {activeQuickNotes.map((item) => {
                     const active = notes
                       .split(',')
                       .map((s) => s.trim())
