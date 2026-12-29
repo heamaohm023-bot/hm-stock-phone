@@ -20,6 +20,7 @@ import {
   Calendar,
   Save,
   Package,
+  Printer,
 } from 'lucide-react';
 
 type RepairStatus =
@@ -68,6 +69,7 @@ interface RepairPart {
   qty: number;
   unit_cost: number;
   unit_price: number;
+  stock_deducted?: boolean | null;
   created_at: string;
 }
 
@@ -120,6 +122,14 @@ const STATUS_ORDER: RepairStatus[] = [
   'picked_up',
   'cancelled',
 ];
+
+function formatDeviceTitle(brand?: string | null, modelName?: string | null) {
+  const b = (brand || '').trim();
+  const m = (modelName || '').trim();
+  if (!b) return m;
+  if (m.toLowerCase().startsWith(b.toLowerCase() + ' ')) return m;
+  return `${b} ${m}`;
+}
 
 function DeviceIcon({ type }: { type: DeviceType }) {
   if (type === 'accessory') return <Headphones className="h-4 w-4 text-[#b88b1e]" />;
@@ -183,6 +193,7 @@ function RepairDetailContent() {
           .from('accessories')
           .select('id, name, sku, cost_price, sell_price, stock_qty')
           .gt('stock_qty', 0)
+          .not('name', 'ilike', '%ស្រោម%')
           .order('name', { ascending: true }),
       ]);
 
@@ -235,7 +246,7 @@ function RepairDetailContent() {
   ) {
     if (!ticket) return;
     const nextTotal = nextLabor + nextPartsPrice;
-    await supabase
+    const { error } = await supabase
       .from('repair_tickets')
       .update({
         labor_fee: nextLabor,
@@ -246,6 +257,8 @@ function RepairDetailContent() {
         updated_at: new Date().toISOString(),
       })
       .eq('id', ticket.id);
+
+    if (error) throw new Error(error.message);
   }
 
   async function handleSavePricing() {
@@ -297,7 +310,7 @@ function RepairDetailContent() {
             headers: authHeaders,
             body: JSON.stringify({
               event: nextStatus === 'ready' ? 'repair_ready' : 'repair_picked_up',
-              title: `${ticket.ticket_no} — ${ticket.brand || ''} ${ticket.model_name}`.trim(),
+              title: `${ticket.ticket_no} — ${formatDeviceTitle(ticket.brand, ticket.model_name)}`.trim(),
               customer: `${ticket.customer_name} (${ticket.customer_phone})`,
               status: label,
               totalPrice: grandTotal,
@@ -347,6 +360,8 @@ function RepairDetailContent() {
 
     setSaving(true);
     try {
+      const shouldDeduct = Boolean(selectedAccId && deductStock);
+
       const { error } = await supabase.from('repair_parts_used').insert({
         ticket_id: ticket.id,
         accessory_id: selectedAccId || null,
@@ -354,10 +369,11 @@ function RepairDetailContent() {
         qty,
         unit_cost: unitCost,
         unit_price: unitPrice,
+        stock_deducted: shouldDeduct,
       });
       if (error) throw new Error(error.message);
 
-      if (selectedAccId && deductStock) {
+      if (shouldDeduct && selectedAccId) {
         const found = accessories.find((a) => a.id === selectedAccId);
         if (found) {
           const nextQty = Math.max(0, Number(found.stock_qty || 0) - qty);
@@ -400,7 +416,24 @@ function RepairDetailContent() {
     if (!ticket) return;
     setSaving(true);
     try {
-      await supabase.from('repair_parts_used').delete().eq('id', part.id);
+      if (part.stock_deducted && part.accessory_id) {
+        const { data: acc } = await supabase
+          .from('accessories')
+          .select('stock_qty')
+          .eq('id', part.accessory_id)
+          .single();
+
+        if (acc) {
+          await supabase
+            .from('accessories')
+            .update({ stock_qty: Number(acc.stock_qty || 0) + Number(part.qty || 1) })
+            .eq('id', part.accessory_id);
+        }
+      }
+
+      const { error } = await supabase.from('repair_parts_used').delete().eq('id', part.id);
+      if (error) throw new Error(error.message);
+
       const nextPartsCost = Math.max(
         0,
         partsTotalCost - Number(part.unit_cost || 0) * Number(part.qty || 1)
@@ -410,8 +443,21 @@ function RepairDetailContent() {
         partsTotalPrice - Number(part.unit_price || 0) * Number(part.qty || 1)
       );
       await syncTotals(nextPartsCost, nextPartsPrice);
+
+      await supabase.from('repair_logs').insert({
+        ticket_id: ticket.id,
+        status: ticket.status,
+        message: `ដកគ្រឿងបន្លាស់: ${part.part_name} × ${part.qty}`,
+        created_by: techInput.trim() || 'Staff',
+      });
+
       await loadAll();
       setFeedback({ type: 'success', text: `បានលុប «${part.part_name}» ចេញពីសំបុត្រ!` });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'មិនអាចលុបគ្រឿងបន្លាស់បានទេ',
+      });
     } finally {
       setSaving(false);
     }
@@ -441,6 +487,7 @@ function RepairDetailContent() {
   }
 
   const meta = STATUS_META[ticket.status] || STATUS_META.received;
+  const deviceTitle = formatDeviceTitle(ticket.brand, ticket.model_name);
 
   return (
     <div className="space-y-6 pb-8">
@@ -458,24 +505,33 @@ function RepairDetailContent() {
           <p className="text-sm text-slate-500 flex items-center gap-1.5">
             <DeviceIcon type={ticket.device_type} />
             <span>
-              {ticket.brand ? `${ticket.brand} ` : ''}
-              {ticket.model_name} • {ticket.issue_summary}
+              {deviceTitle} • {ticket.issue_summary}
             </span>
           </p>
         </div>
 
-        <Link
-          href="/repairs"
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>ត្រឡប់ទៅបញ្ជីជួសជុល</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#d4af37]/60 bg-[#0b1322] px-4 py-2.5 text-xs font-bold text-[#fceabb] hover:bg-slate-800 transition"
+          >
+            <Printer className="h-4 w-4 text-[#d4af37]" />
+            <span>Print បង្កាន់ដៃ</span>
+          </button>
+          <Link
+            href="/repairs"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>ត្រឡប់ទៅបញ្ជីជួសជុល</span>
+          </Link>
+        </div>
       </div>
 
       {feedback && (
         <div
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium print:hidden ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
@@ -510,8 +566,7 @@ function RepairDetailContent() {
                 <span>ព័ត៌មានឧបករណ៍</span>
               </p>
               <p className="font-semibold text-slate-800">
-                {ticket.brand ? `${ticket.brand} ` : ''}
-                {ticket.model_name} {ticket.color ? `(${ticket.color})` : ''}
+                {deviceTitle} {ticket.color ? `(${ticket.color})` : ''}
               </p>
               <p className="text-xs font-mono text-slate-500">
                 IMEI/Serial: {ticket.imei_or_serial || '—'} | Passcode: {ticket.passcode_note || '—'}
@@ -530,7 +585,7 @@ function RepairDetailContent() {
           </section>
 
           {/* Status Update */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3 print:hidden">
             <h2 className="text-sm font-bold text-[#0b1322]">ប្តូរស្ថានភាពជួសជុល</h2>
             <input
               type="text"
@@ -568,17 +623,20 @@ function RepairDetailContent() {
               <span>គ្រឿងបន្លាស់ដែលប្រើ ({parts.length})</span>
             </div>
 
-            <form onSubmit={handleAddPart} className="space-y-3 rounded-xl bg-slate-50 p-3.5">
+            <form
+              onSubmit={handleAddPart}
+              className="space-y-3 rounded-xl bg-slate-50 p-3.5 print:hidden"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <select
                   value={selectedAccId}
                   onChange={(e) => handlePickAccessory(e.target.value)}
                   className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-[#d4af37] focus:outline-none"
                 >
-                  <option value="">-- ជ្រើសពីស្តុក accessories (ស្រេចចិត្ត) --</option>
+                  <option value="">-- ទិញក្រៅ / វាយឈ្មោះដោយដៃ --</option>
                   {accessories.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name} (ស្តុក: {a.stock_qty} • ${a.sell_price})
+                      {a.name} (ស្តុក: {a.stock_qty} • ដើម ${a.cost_price} / គិត ${a.sell_price})
                     </option>
                   ))}
                 </select>
@@ -643,39 +701,61 @@ function RepairDetailContent() {
             </form>
 
             {parts.length > 0 && (
-              <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
-                {parts.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-800">
-                        {p.part_name} × {p.qty}
-                      </p>
-                      <p className="text-slate-400">ដើម: ${Number(p.unit_cost) * p.qty}</p>
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 overflow-hidden">
+                {parts.map((p) => {
+                  const qty = Number(p.qty || 1);
+                  const lineTotal = Number(p.unit_price || 0) * qty;
+                  const isStock = Boolean(p.stock_deducted);
+
+                  return (
+                    <div
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-[#0b1322]">{p.part_name}</span>
+                          <span className="rounded-md bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                            × {qty}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              isStock
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            }`}
+                          >
+                            {isStock ? 'បានកាត់ស្តុក' : 'ទិញក្រៅ'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          ឯកតា: ${Number(p.unit_price || 0).toLocaleString()} • ដើម: $
+                          {(Number(p.unit_cost || 0) * qty).toLocaleString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm font-bold text-[#0b1322]">
+                          ${lineTotal.toLocaleString()}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleDeletePart(p)}
+                          className="rounded-lg p-1 text-red-500 hover:bg-red-50 disabled:opacity-50 print:hidden"
+                          title="លុប"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-[#0b1322]">
-                        ${(Number(p.unit_price) * p.qty).toLocaleString()}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePart(p)}
-                        className="rounded-lg p-1 text-red-500 hover:bg-red-50"
-                        title="លុប"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
 
           {/* Activity Logs */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3 print:hidden">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#0b1322]">
               <Clock className="h-4 w-4 text-[#b88b1e]" />
               <span>ប្រវត្តិសកម្មភាព (Logs)</span>
@@ -709,7 +789,7 @@ function RepairDetailContent() {
             សរុបតម្លៃ និងជាងទទួល
           </h2>
 
-          <div className="space-y-3">
+          <div className="space-y-3 print:hidden">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">ជាងទទួលបន្ទុក</label>
               <input
@@ -765,7 +845,7 @@ function RepairDetailContent() {
               <span>នៅសល់ត្រូវបង់:</span>
               <span>${balanceDue.toLocaleString()}</span>
             </div>
-            <div className="flex justify-between text-[11px] text-[#b88b1e] pt-1">
+            <div className="flex justify-between text-[11px] text-[#b88b1e] pt-1 print:hidden">
               <span>ចំណេញប៉ាន់ស្មាន:</span>
               <span className="font-bold">${profitEstimate.toLocaleString()}</span>
             </div>
@@ -775,7 +855,7 @@ function RepairDetailContent() {
             type="button"
             disabled={saving}
             onClick={handleSavePricing}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 py-3 text-sm font-bold text-[#fceabb] hover:bg-slate-800 transition"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 py-3 text-sm font-bold text-[#fceabb] hover:bg-slate-800 transition print:hidden"
           >
             <Save className="h-4 w-4 text-[#d4af37]" />
             <span>រក្សាទុកតម្លៃ</span>
