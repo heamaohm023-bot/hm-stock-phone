@@ -70,9 +70,12 @@ interface RepairTicketOption {
   deposit_amount: number;
 }
 
+type ItemCategory = 'phone' | 'accessory' | 'appliance' | 'repair';
+
 interface CartItem {
   key: string;
   item_type: 'phone' | 'accessory' | 'repair';
+  category_badge: ItemCategory;
   id: string;
   phone_unit_id?: string;
   accessory_id?: string;
@@ -84,6 +87,9 @@ interface CartItem {
   qty: number;
   maxQty: number;
   sell_price: number;
+  // សម្រាប់តែជួសជុល
+  repair_total?: number;
+  repair_deposit?: number;
 }
 
 interface InvoiceData {
@@ -132,6 +138,25 @@ const REPAIR_STATUS_LABEL: Record<string, string> = {
   waiting_parts: 'រង់ចាំគ្រឿង',
   repairing: 'កំពុងជួសជុល',
   ready: 'ជួសជុលរួចរាល់',
+};
+
+const BADGE_STYLE: Record<ItemCategory, { label: string; className: string }> = {
+  phone: {
+    label: 'ទូរស័ព្ទ',
+    className: 'bg-slate-900 text-[#fceabb]',
+  },
+  accessory: {
+    label: 'គ្រឿងបន្លាស់',
+    className: 'bg-blue-50 text-blue-700 border border-blue-200',
+  },
+  appliance: {
+    label: 'បរិក្ខារផ្ទះ',
+    className: 'bg-purple-50 text-purple-700 border border-purple-200',
+  },
+  repair: {
+    label: 'ជួសជុល',
+    className: 'bg-amber-50 text-amber-800 border border-amber-300',
+  },
 };
 
 function getPhonePreviewSrc(phone: PhoneUnit): string {
@@ -199,16 +224,38 @@ export default function PosPage() {
 
   async function handleCopyInvoice() {
     if (!invoiceData) return;
+    const productItems = invoiceData.items.filter((i) => i.item_type !== 'repair');
+    const repairItems = invoiceData.items.filter((i) => i.item_type === 'repair');
+
     const lines = [
       `🧾 វិក្កយបត្រ ហាង ហ៊ា ម៉ៅ (HM Phone Shop)`,
       `លេខវិក្កយបត្រ: ${invoiceData.invoiceNo}`,
       `កាលបរិច្ឆេទ: ${invoiceData.dateStr}`,
       `អតិថិជន: ${invoiceData.customerName}${invoiceData.customerPhone ? ` (${invoiceData.customerPhone})` : ''}`,
-      `ធានា: ${invoiceData.warrantyMonths === '0' ? 'គ្មានធានា' : `${invoiceData.warrantyMonths} ខែ`}`,
-      `━━━━━━━━━━━━━━`,
-      ...invoiceData.items.map(
+      productItems.some((i) => i.item_type === 'phone')
+        ? `ធានាទូរស័ព្ទ: ${invoiceData.warrantyMonths === '0' ? 'គ្មានធានា' : `${invoiceData.warrantyMonths} ខែ`}`
+        : null,
+      productItems.length > 0 ? `━━━━━━━━━━━━━━\n🛍️ ទំនិញដែលបានទិញ:` : null,
+      ...productItems.map(
         (item) =>
-          `• ${item.title}${item.item_type === 'accessory' ? ` x${item.qty}` : ''} — $${Number(item.sell_price * item.qty).toLocaleString()}${item.imei ? ` (IMEI: ${item.imei})` : ''}`
+          `• [${BADGE_STYLE[item.category_badge].label}] ${item.title}${
+            item.item_type === 'accessory' ? ` x${item.qty}` : ''
+          } — $${Number(item.sell_price * item.qty).toLocaleString()}${
+            item.imei ? ` (IMEI: ${item.imei})` : ''
+          }`
+      ),
+      repairItems.length > 0 ? `━━━━━━━━━━━━━━\n🔧 សេវាកម្មជួសជុល:` : null,
+      ...repairItems.map(
+        (item) =>
+          `• [${BADGE_STYLE.repair.label}] ${item.title} (${item.subtitle}) — នៅសល់ $${Number(
+            item.sell_price
+          ).toLocaleString()}${
+            typeof item.repair_total === 'number'
+              ? ` (តម្លៃដើម $${item.repair_total.toLocaleString()}, កក់ $${Number(
+                  item.repair_deposit || 0
+                ).toLocaleString()})`
+              : ''
+          }`
       ),
       invoiceData.freebiesNote ? `🎁 កាដូថែម: ${invoiceData.freebiesNote}` : null,
       `━━━━━━━━━━━━━━`,
@@ -378,6 +425,7 @@ export default function PosPage() {
       {
         key,
         item_type: 'phone',
+        category_badge: 'phone',
         id: phone.id,
         phone_unit_id: phone.id,
         title,
@@ -412,6 +460,7 @@ export default function PosPage() {
       {
         key,
         item_type: 'accessory',
+        category_badge: isApplianceItem(acc) ? 'appliance' : 'accessory',
         id: acc.id,
         accessory_id: acc.id,
         title: acc.name,
@@ -432,23 +481,25 @@ export default function PosPage() {
       setMessage({ type: 'error', text: `សំបុត្រ ${rep.ticket_no} មាននៅក្នុងកន្ត្រករួចហើយ!` });
       return;
     }
-    const balanceDue = Math.max(
-      0,
-      Number(rep.total_price || 0) - Number(rep.deposit_amount || 0)
-    );
+    const total = Number(rep.total_price || 0);
+    const deposit = Number(rep.deposit_amount || 0);
+    const balanceDue = Math.max(0, total - deposit);
     const deviceLabel = `${rep.brand ? `${rep.brand} ` : ''}${rep.model_name}`.trim();
     setCart((prev) => [
       ...prev,
       {
         key,
         item_type: 'repair',
+        category_badge: 'repair',
         id: rep.id,
         repair_ticket_id: rep.id,
-        title: `ជួសជុល: ${deviceLabel}`,
+        title: deviceLabel,
         subtitle: `${rep.ticket_no} • ${rep.issue_summary}`,
         qty: 1,
         maxQty: 1,
         sell_price: balanceDue,
+        repair_total: total,
+        repair_deposit: deposit,
       },
     ]);
     if (!customerName.trim() && rep.customer_name) setCustomerName(rep.customer_name);
@@ -554,6 +605,8 @@ export default function PosPage() {
   const downPaymentNum = Math.max(0, Number(downPayment || 0));
   const remainingInstallment = Math.max(0, totalAmount - downPaymentNum);
   const totalCartUnits = cart.reduce((sum, item) => sum + item.qty, 0);
+  const hasRepairInCart = cart.some((item) => item.item_type === 'repair');
+  const hasPhoneInCart = cart.some((item) => item.item_type === 'phone');
 
   async function handleCheckout() {
     if (cart.length === 0) return;
@@ -588,11 +641,13 @@ export default function PosPage() {
 
       // 1) រក្សាទុកការលក់ទូរស័ព្ទ និងគ្រឿងបន្លាស់/បរិក្ខារផ្ទះតាម /api/pos
       if (nonRepairItems.length > 0) {
-        const nonRepairTotal = Math.max(
-          0,
-          nonRepairItems.reduce((s, i) => s + Number(i.sell_price || 0) * i.qty, 0) -
-            (repairItems.length === 0 ? discountNum : 0)
+        const nonRepairSubtotal = nonRepairItems.reduce(
+          (s, i) => s + Number(i.sell_price || 0) * i.qty,
+          0
         );
+        const appliedDiscount = Math.min(discountNum, nonRepairSubtotal);
+        const nonRepairTotal = Math.max(0, nonRepairSubtotal - appliedDiscount);
+
         const posRes = await fetch('/api/pos', {
           method: 'POST',
           headers: authHeaders,
@@ -601,7 +656,7 @@ export default function PosPage() {
             customerName: finalCustomerName,
             customerPhone: finalCustomerPhone || null,
             totalAmount: nonRepairTotal,
-            discount: repairItems.length === 0 ? discountNum : 0,
+            discount: appliedDiscount,
             paymentMethod,
             items: nonRepairItems.map((item) => ({
               id: item.id,
@@ -644,7 +699,7 @@ export default function PosPage() {
         const firstItem = cart[0];
         const titleText =
           cart.length === 1 && firstItem.item_type === 'phone'
-            ? `${firstItem.title} | ${invoiceNo}`
+            ? `[ទូរស័ព្ទ] ${firstItem.title} | ${invoiceNo}`
             : `${totalCartUnits} មុខ/គ្រឿង | ${invoiceNo}`;
 
         const notesParts = [
@@ -653,19 +708,19 @@ export default function PosPage() {
           '━━━━━━━━━━━━━━',
           `👤 អតិថិជន: ${finalCustomerName}${finalCustomerPhone ? ` (${finalCustomerPhone})` : ''}`,
           `🧑‍💼 អ្នកលក់: ${salesperson}`,
-          `🛡️ ធានា: ${warrantyMonths === '0' ? 'គ្មានធានា' : `${warrantyMonths} ខែ`}`,
-          freebiesNote.trim() ? `🎁 កាដូថែម: ${freebiesNote.trim()}` : null,
-          cart.length > 1 || firstItem.item_type !== 'phone'
-            ? `━━━━━━━━━━━━━━\n📋 បញ្ជី:\n${cart
-                .map((i) =>
-                  i.item_type === 'phone'
-                    ? `• ${i.title} (${i.subtitle}) IMEI: ${i.imei} - $${Number(i.sell_price).toLocaleString()}`
-                    : i.item_type === 'repair'
-                    ? `• ${i.title} (${i.subtitle}) - $${Number(i.sell_price).toLocaleString()}`
-                    : `• ${i.title} x${i.qty} - $${(Number(i.sell_price) * i.qty).toLocaleString()}`
-                )
-                .join('\n')}`
+          hasPhoneInCart
+            ? `🛡️ ធានា: ${warrantyMonths === '0' ? 'គ្មានធានា' : `${warrantyMonths} ខែ`}`
             : null,
+          freebiesNote.trim() ? `🎁 កាដូថែម: ${freebiesNote.trim()}` : null,
+          `━━━━━━━━━━━━━━\n📋 បញ្ជី:\n${cart
+            .map((i) =>
+              i.item_type === 'phone'
+                ? `• [ទូរស័ព្ទ] ${i.title} (${i.subtitle}) IMEI: ${i.imei} - $${Number(i.sell_price).toLocaleString()}`
+                : i.item_type === 'repair'
+                ? `• [ជួសជុល] ${i.title} (${i.subtitle}) - នៅសល់ $${Number(i.sell_price).toLocaleString()}`
+                : `• [${BADGE_STYLE[i.category_badge].label}] ${i.title} x${i.qty} - $${(Number(i.sell_price) * i.qty).toLocaleString()}`
+            )
+            .join('\n')}`,
         ].filter(Boolean);
 
         await fetch('/api/telegram/notify', {
@@ -725,6 +780,13 @@ export default function PosPage() {
       setSubmitting(false);
     }
   }
+
+  const invoiceProductItems = invoiceData
+    ? invoiceData.items.filter((i) => i.item_type !== 'repair')
+    : [];
+  const invoiceRepairItems = invoiceData
+    ? invoiceData.items.filter((i) => i.item_type === 'repair')
+    : [];
 
   return (
     <div className="space-y-5 min-w-0">
@@ -1065,7 +1127,7 @@ export default function PosPage() {
                           <p className="text-xs text-slate-500 truncate">{rep.issue_summary}</p>
                           <div className="flex items-center justify-between pt-1">
                             <span className="text-[11px] text-slate-400">
-                              សរុប ${Number(rep.total_price || 0).toLocaleString()} • កក់ $
+                              ដើម ${Number(rep.total_price || 0).toLocaleString()} • កក់ $
                               {Number(rep.deposit_amount || 0).toLocaleString()}
                             </span>
                             <span className="font-bold text-emerald-600 text-base">
@@ -1208,107 +1270,125 @@ export default function PosPage() {
               មិនទាន់មានទំនិញក្នុងកន្ត្រកទេ
             </p>
           ) : (
-            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {cart.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 border border-slate-100 min-w-0"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="h-10 w-9 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
-                      {item.image_url ? (
-                        <img
-                          src={item.image_url}
-                          alt={item.title}
-                          className="h-full w-full object-contain p-0.5"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      ) : item.item_type === 'repair' ? (
-                        <Wrench className="h-4 w-4 text-[#b88b1e]" />
-                      ) : item.item_type === 'accessory' ? (
-                        <Headphones className="h-4 w-4 text-slate-300" />
-                      ) : (
-                        <Smartphone className="h-4 w-4 text-slate-300" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#0b1322] truncate">
-                        {item.title}{' '}
-                        {item.item_type === 'accessory' && (
-                          <span className="text-[#b88b1e]">x{item.qty}</span>
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {cart.map((item) => {
+                const badge = BADGE_STYLE[item.category_badge];
+                return (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5 border border-slate-100 min-w-0"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="h-10 w-9 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                        {item.image_url ? (
+                          <img
+                            src={item.image_url}
+                            alt={item.title}
+                            className="h-full w-full object-contain p-0.5"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none';
+                            }}
+                          />
+                        ) : item.category_badge === 'repair' ? (
+                          <Wrench className="h-4 w-4 text-[#b88b1e]" />
+                        ) : item.category_badge === 'appliance' ? (
+                          <Plug className="h-4 w-4 text-purple-500" />
+                        ) : item.category_badge === 'accessory' ? (
+                          <Headphones className="h-4 w-4 text-blue-500" />
+                        ) : (
+                          <Smartphone className="h-4 w-4 text-slate-400" />
                         )}
-                      </p>
-                      <p className="text-[10px] text-slate-400 truncate">
-                        {item.imei ? `IMEI: ${item.imei}` : item.subtitle}
-                      </p>
+                      </div>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-bold shrink-0 ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <p className="text-xs font-bold text-[#0b1322] truncate">
+                            {item.title}{' '}
+                            {item.item_type === 'accessory' && (
+                              <span className="text-[#b88b1e]">x{item.qty}</span>
+                            )}
+                          </p>
+                        </div>
+                        <p className="text-[10px] text-slate-400 truncate">
+                          {item.imei ? `IMEI: ${item.imei}` : item.subtitle}
+                        </p>
+                        {item.item_type === 'repair' && typeof item.repair_total === 'number' && (
+                          <p className="text-[9px] text-amber-700">
+                            ដើម ${item.repair_total.toLocaleString()} • កក់ $
+                            {Number(item.repair_deposit || 0).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.item_type === 'accessory' && (
+                        <div className="inline-flex items-center gap-0.5 mr-0.5">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.key, -1)}
+                            className="h-5 w-5 rounded border border-slate-200 bg-white flex items-center justify-center text-slate-600"
+                          >
+                            <Minus className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(item.key, 1)}
+                            className="h-5 w-5 rounded bg-[#0b1322] text-[#fceabb] flex items-center justify-center"
+                          >
+                            <Plus className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                      {editingCartKey === item.key ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            value={editingPrice}
+                            onChange={(e) => setEditingPrice(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && saveEditedPrice(item.key)}
+                            className="w-16 rounded border border-[#d4af37] px-1.5 py-0.5 text-xs text-right"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={() => saveEditedPrice(item.key)}
+                            className="text-emerald-600 text-[10px] font-bold"
+                          >
+                            OK
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="text-xs font-bold text-emerald-600">
+                            ${Number(item.sell_price * item.qty).toLocaleString()}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCartKey(item.key);
+                              setEditingPrice(String(item.sell_price));
+                            }}
+                            className="text-slate-400 hover:text-[#b88b1e] transition"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.key)}
+                        className="text-slate-400 hover:text-red-500 transition"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {item.item_type === 'accessory' && (
-                      <div className="inline-flex items-center gap-0.5 mr-0.5">
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.key, -1)}
-                          className="h-5 w-5 rounded border border-slate-200 bg-white flex items-center justify-center text-slate-600"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => updateCartQty(item.key, 1)}
-                          className="h-5 w-5 rounded bg-[#0b1322] text-[#fceabb] flex items-center justify-center"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
-                    {editingCartKey === item.key ? (
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          value={editingPrice}
-                          onChange={(e) => setEditingPrice(e.target.value)}
-                          onKeyDown={(e) => e.key === 'Enter' && saveEditedPrice(item.key)}
-                          className="w-16 rounded border border-[#d4af37] px-1.5 py-0.5 text-xs text-right"
-                          autoFocus
-                        />
-                        <button
-                          type="button"
-                          onClick={() => saveEditedPrice(item.key)}
-                          className="text-emerald-600 text-[10px] font-bold"
-                        >
-                          OK
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="text-xs font-bold text-emerald-600">
-                          ${Number(item.sell_price * item.qty).toLocaleString()}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCartKey(item.key);
-                            setEditingPrice(String(item.sell_price));
-                          }}
-                          className="text-slate-400 hover:text-[#b88b1e] transition"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeFromCart(item.key)}
-                      className="text-slate-400 hover:text-red-500 transition"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -1614,7 +1694,13 @@ export default function PosPage() {
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0b1322] border border-[#d4af37]/50 py-3 text-sm font-bold text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:border-slate-200 transition shadow-sm"
           >
             <Printer className="h-4 w-4 text-[#d4af37]" />
-            <span>{submitting ? 'កំពុងរក្សាទុក...' : 'ទូទាត់ប្រាក់ & ចេញវិក្កយបត្រ'}</span>
+            <span>
+              {submitting
+                ? 'កំពុងរក្សាទុក...'
+                : hasRepairInCart
+                ? 'ទូទាត់រួម & ប្រគល់ម៉ាស៊ីន'
+                : 'ទូទាត់ប្រាក់ & ចេញវិក្កយបត្រ'}
+            </span>
           </button>
         </div>
       </div>
@@ -1706,7 +1792,7 @@ export default function PosPage() {
                 <div>
                   <h3 className="font-bold text-[#0b1322] text-base">ហាង ហ៊ា ម៉ៅ</h3>
                   <p className="text-[11px] font-medium text-[#b88b1e]">HM Phone Shop</p>
-                  <p className="text-[10px] text-slate-500">វិក្កយបត្រលក់ទំនិញ (Invoice)</p>
+                  <p className="text-[10px] text-slate-500">វិក្កយបត្រលក់ទំនិញ & សេវាកម្ម</p>
                 </div>
               </div>
               <button
@@ -1741,41 +1827,92 @@ export default function PosPage() {
                     <span className="text-slate-400">ទូរស័ព្ទ:</span> {invoiceData.customerPhone}
                   </p>
                 )}
-                <p>
-                  <span className="text-slate-400">ធានា:</span>{' '}
-                  <span className="font-semibold text-[#0b1322]">
-                    {invoiceData.warrantyMonths === '0'
-                      ? 'គ្មានធានា'
-                      : `${invoiceData.warrantyMonths} ខែ`}
-                  </span>
-                </p>
+                {invoiceProductItems.some((i) => i.item_type === 'phone') && (
+                  <p>
+                    <span className="text-slate-400">ធានាទូរស័ព្ទ:</span>{' '}
+                    <span className="font-semibold text-[#0b1322]">
+                      {invoiceData.warrantyMonths === '0'
+                        ? 'គ្មានធានា'
+                        : `${invoiceData.warrantyMonths} ខែ`}
+                    </span>
+                  </p>
+                )}
               </div>
             </div>
 
-            <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
-              {invoiceData.items.map((item) => (
-                <div key={item.key} className="flex items-start justify-between text-xs gap-2">
-                  <div>
-                    <p className="font-bold text-[#0b1322]">
-                      {item.title}{' '}
-                      {item.item_type === 'accessory' ? `x${item.qty}` : ''}
-                    </p>
-                    <p className="text-[10px] text-slate-500">{item.subtitle}</p>
-                    {item.imei && (
-                      <p className="text-[10px] font-mono text-slate-400">IMEI: {item.imei}</p>
-                    )}
-                  </div>
-                  <p className="font-bold text-[#0b1322] shrink-0">
-                    ${Number(item.sell_price * item.qty).toLocaleString()}
-                  </p>
-                </div>
-              ))}
-              {invoiceData.freebiesNote && (
-                <p className="text-[11px] text-slate-600 pt-1 italic">
-                  - កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
+            {/* ផ្នែកទី ១: ទំនិញដែលបានទិញ */}
+            {invoiceProductItems.length > 0 && (
+              <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                  ទំនិញដែលបានទិញ
                 </p>
-              )}
-            </div>
+                {invoiceProductItems.map((item) => {
+                  const badge = BADGE_STYLE[item.category_badge];
+                  return (
+                    <div key={item.key} className="flex items-start justify-between text-xs gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                          <p className="font-bold text-[#0b1322]">
+                            {item.title}{' '}
+                            {item.item_type === 'accessory' ? `x${item.qty}` : ''}
+                          </p>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-0.5">{item.subtitle}</p>
+                        {item.imei && (
+                          <p className="text-[10px] font-mono text-slate-400">IMEI: {item.imei}</p>
+                        )}
+                      </div>
+                      <p className="font-bold text-[#0b1322] shrink-0">
+                        ${Number(item.sell_price * item.qty).toLocaleString()}
+                      </p>
+                    </div>
+                  );
+                })}
+                {invoiceData.freebiesNote && (
+                  <p className="text-[11px] text-slate-600 pt-1 italic">
+                    - កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* ផ្នែកទី ២: សេវាកម្មជួសជុល */}
+            {invoiceRepairItems.length > 0 && (
+              <div className="space-y-2 border-b border-dashed border-slate-300 pb-3">
+                <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wide">
+                  សេវាកម្មជួសជុល
+                </p>
+                {invoiceRepairItems.map((item) => (
+                  <div key={item.key} className="flex items-start justify-between text-xs gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${BADGE_STYLE.repair.className}`}
+                        >
+                          {BADGE_STYLE.repair.label}
+                        </span>
+                        <p className="font-bold text-[#0b1322]">{item.title}</p>
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-0.5">{item.subtitle}</p>
+                      {typeof item.repair_total === 'number' && (
+                        <p className="text-[10px] text-amber-700 font-medium">
+                          តម្លៃដើម: ${item.repair_total.toLocaleString()} • កក់រួច: $
+                          {Number(item.repair_deposit || 0).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                    <p className="font-bold text-[#0b1322] shrink-0">
+                      ${Number(item.sell_price).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-slate-600">
