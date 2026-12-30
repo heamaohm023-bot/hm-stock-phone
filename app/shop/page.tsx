@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
+import { supabase } from '@/lib/supabase';
 import {
   Smartphone,
   Headphones,
@@ -119,6 +120,7 @@ function getColorHex(color?: string, colorHex?: string | null) {
 function isHomeApplianceCategory(category?: string, name?: string) {
   const text = `${category || ''} ${name || ''}`.toLowerCase();
   return [
+    'home_appliance',
     'គ្រឿងបរិក្ខារ',
     'បរិក្ខារ',
     'ផ្ទះបាយ',
@@ -274,10 +276,33 @@ export default function ShopPage() {
   useEffect(() => {
     async function fetchCatalog() {
       try {
-        const res = await fetch('/api/shop', { cache: 'no-store' });
-        const json = await res.json();
-        if (res.ok) {
+        const [shopRes, accRes] = await Promise.all([
+          fetch('/api/shop', { cache: 'no-store' }),
+          supabase
+            .from('accessories')
+            .select('id, name, category, color, sell_price, stock_qty, status, image_url')
+            .eq('status', 'in_stock')
+            .gt('stock_qty', 0)
+            .order('created_at', { ascending: false }),
+        ]);
+
+        const json = await shopRes.json();
+        if (shopRes.ok) {
           setPhones(json.phones || []);
+        }
+
+        if (accRes.data && accRes.data.length > 0) {
+          const mapped: AccessoryUnit[] = accRes.data.map((item) => ({
+            id: item.id,
+            name: item.name,
+            category: item.category || 'accessory',
+            color: item.color || undefined,
+            sell_price: Number(item.sell_price || 0),
+            qty_in_stock: Number(item.stock_qty || 0),
+            image_url: item.image_url,
+          }));
+          setAccessories(mapped);
+        } else if (shopRes.ok && json.accessories) {
           setAccessories(json.accessories || []);
         }
       } finally {

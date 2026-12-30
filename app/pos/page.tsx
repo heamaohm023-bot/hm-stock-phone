@@ -168,6 +168,7 @@ function isApplianceItem(acc: AccessoryUnit): boolean {
   return (
     cat.includes('គ្រឿងបរិក្ខារផ្ទះ') ||
     cat.includes('បរិក្ខារផ្ទះ') ||
+    cat.includes('home_appliance') ||
     cat.includes('appliance') ||
     cat.includes('home')
   );
@@ -302,8 +303,14 @@ export default function PosPage() {
     setLoading(true);
     try {
       const authHeaders = await getStaffAuthHeaders();
-      const [posRes, repRes] = await Promise.all([
+      const [posRes, accRes, repRes] = await Promise.all([
         fetch('/api/pos', { headers: authHeaders, cache: 'no-store' }),
+        supabase
+          .from('accessories')
+          .select('id, name, category, brand, color, sell_price, stock_qty, status, image_url')
+          .eq('status', 'in_stock')
+          .gt('stock_qty', 0)
+          .order('created_at', { ascending: false }),
         supabase
           .from('repair_tickets')
           .select(
@@ -316,12 +323,27 @@ export default function PosPage() {
       const json = await posRes.json();
       if (posRes.ok && json.data) {
         setPhones(json.data as PhoneUnit[]);
-        setAccessories((json.accessories || []) as AccessoryUnit[]);
       } else {
         setMessage({
           type: 'error',
           text: json?.error || 'មិនអាចទាញទិន្នន័យស្តុកបានទេ',
         });
+      }
+
+      if (accRes.data) {
+        const mappedAcc: AccessoryUnit[] = accRes.data.map((item) => ({
+          id: item.id,
+          name: item.name,
+          category: item.category || 'accessory',
+          brand: item.brand,
+          color: item.color,
+          sell_price: Number(item.sell_price || 0),
+          quantity: Number(item.stock_qty || 0),
+          image_url: item.image_url,
+        }));
+        setAccessories(mappedAcc);
+      } else if (posRes.ok && json.accessories) {
+        setAccessories(json.accessories as AccessoryUnit[]);
       }
 
       if (repRes.data) {
@@ -1875,7 +1897,7 @@ export default function PosPage() {
                 })}
                 {invoiceData.freebiesNote && (
                   <p className="text-[11px] text-slate-600 pt-1 italic">
-                    - កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
+- កាដូថែម/ចំណាំ: {invoiceData.freebiesNote}
                   </p>
                 )}
               </div>
