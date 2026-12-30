@@ -7,6 +7,7 @@ import {
   ShoppingCart,
   Smartphone,
   Headphones,
+  Plug,
   Plus,
   Minus,
   CheckCircle2,
@@ -89,6 +90,7 @@ interface InvoiceData {
 }
 
 type PaymentMethod = 'cash' | 'aba' | 'installment' | 'other';
+type CatalogTab = 'phones' | 'accessories' | 'appliances';
 
 const SALESPERSONS = ['ហ៊ា ម៉ៅ (ម្ចាស់ហាង)', 'បុគ្គលិក A', 'បុគ្គលិក B'];
 
@@ -112,6 +114,16 @@ function getPhonePreviewSrc(phone: PhoneUnit): string {
   return (phone.image_url || phone.models?.image_url || '').trim();
 }
 
+function isApplianceItem(acc: AccessoryUnit): boolean {
+  const cat = (acc.category || '').toLowerCase();
+  return (
+    cat.includes('គ្រឿងបរិក្ខារផ្ទះ') ||
+    cat.includes('បរិក្ខារផ្ទះ') ||
+    cat.includes('appliance') ||
+    cat.includes('home')
+  );
+}
+
 async function getStaffAuthHeaders(): Promise<HeadersInit> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -122,7 +134,7 @@ async function getStaffAuthHeaders(): Promise<HeadersInit> {
 }
 
 export default function PosPage() {
-  const [activeTab, setActiveTab] = useState<'phones' | 'accessories'>('phones');
+  const [activeTab, setActiveTab] = useState<CatalogTab>('phones');
   const [phones, setPhones] = useState<PhoneUnit[]>([]);
   const [accessories, setAccessories] = useState<AccessoryUnit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -246,6 +258,16 @@ export default function PosPage() {
     loadPosCatalog();
   }, []);
 
+  const accessoryOnly = useMemo(
+    () => accessories.filter((a) => !isApplianceItem(a)),
+    [accessories]
+  );
+
+  const applianceOnly = useMemo(
+    () => accessories.filter((a) => isApplianceItem(a)),
+    [accessories]
+  );
+
   const filteredPhones = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return phones;
@@ -262,8 +284,8 @@ export default function PosPage() {
 
   const filteredAccessories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return accessories;
-    return accessories.filter((a) => {
+    if (!q) return accessoryOnly;
+    return accessoryOnly.filter((a) => {
       return (
         a.name.toLowerCase().includes(q) ||
         (a.category || '').toLowerCase().includes(q) ||
@@ -271,7 +293,30 @@ export default function PosPage() {
         (a.color || '').toLowerCase().includes(q)
       );
     });
-  }, [accessories, searchQuery]);
+  }, [accessoryOnly, searchQuery]);
+
+  const filteredAppliances = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return applianceOnly;
+    return applianceOnly.filter((a) => {
+      return (
+        a.name.toLowerCase().includes(q) ||
+        (a.category || '').toLowerCase().includes(q) ||
+        (a.brand || '').toLowerCase().includes(q) ||
+        (a.color || '').toLowerCase().includes(q)
+      );
+    });
+  }, [applianceOnly, searchQuery]);
+
+  const activeCatalogList =
+    activeTab === 'accessories' ? filteredAccessories : filteredAppliances;
+
+  const currentCount =
+    activeTab === 'phones'
+      ? filteredPhones.length
+      : activeTab === 'accessories'
+      ? filteredAccessories.length
+      : filteredAppliances.length;
 
   function addPhoneToCart(phone: PhoneUnit) {
     setMessage(null);
@@ -366,8 +411,8 @@ export default function PosPage() {
       } else {
         setMessage({ type: 'error', text: 'រកមិនឃើញទូរស័ព្ទដែលមាន IMEI នេះនៅក្នុងស្តុកទេ' });
       }
-    } else if (filteredAccessories.length === 1) {
-      addAccessoryToCart(filteredAccessories[0]);
+    } else if (activeCatalogList.length === 1) {
+      addAccessoryToCart(activeCatalogList[0]);
       setSearchQuery('');
     }
   }
@@ -600,7 +645,7 @@ export default function PosPage() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">លក់ចេញ (POS)</h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទ និងគ្រឿងបន្លាស់ដើម្បីដាក់ចូលកន្ត្រក
+            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទ គ្រឿងបន្លាស់ និងគ្រឿងបរិក្ខារផ្ទះដើម្បីដាក់ចូលកន្ត្រក
           </p>
         </div>
         <button
@@ -638,7 +683,7 @@ export default function PosPage() {
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          បញ្ជីស្តុក ({activeTab === 'phones' ? filteredPhones.length : filteredAccessories.length})
+          បញ្ជីស្តុក ({currentCount})
         </button>
         <button
           type="button"
@@ -660,7 +705,7 @@ export default function PosPage() {
             mobileTab === 'stock' ? 'block' : 'hidden'
           } lg:block lg:col-span-2 space-y-4 min-w-0`}
         >
-          <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200/80 shadow-xs">
+          <div className="inline-flex flex-wrap rounded-xl bg-white p-1 border border-slate-200/80 shadow-xs gap-1">
             <button
               type="button"
               onClick={() => setActiveTab('phones')}
@@ -683,7 +728,19 @@ export default function PosPage() {
               }`}
             >
               <Headphones className="h-3.5 w-3.5" />
-              <span>គ្រឿងបន្លាស់ ({accessories.length})</span>
+              <span>គ្រឿងបន្លាស់ ({accessoryOnly.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('appliances')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'appliances'
+                  ? 'bg-[#0b1322] text-[#fceabb]'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Plug className="h-3.5 w-3.5" />
+              <span>គ្រឿងបរិក្ខារផ្ទះ ({applianceOnly.length})</span>
             </button>
           </div>
 
@@ -697,7 +754,9 @@ export default function PosPage() {
                 placeholder={
                   activeTab === 'phones'
                     ? 'ស្វែងរក IMEI ឬស្វែងរកតាមម៉ូដែល ពណ៌...'
-                    : 'ស្វែងរកស្រោម កញ្ចក់ការពារ ខ្សែសាក កាស...'
+                    : activeTab === 'accessories'
+                    ? 'ស្វែងរកស្រោម កញ្ចក់ការពារ ខ្សែសាក កាស...'
+                    : 'ស្វែងរកគ្រឿងបរិក្ខារផ្ទះ ម៉ាក ឬប្រភេទ...'
                 }
                 className="w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 py-3 text-sm shadow-sm focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20 focus:outline-none transition"
               />
@@ -720,13 +779,17 @@ export default function PosPage() {
               <div className="flex items-center gap-2 min-w-0">
                 {activeTab === 'phones' ? (
                   <Smartphone className="h-4 w-4 text-[#0b1322] shrink-0" />
-                ) : (
+                ) : activeTab === 'accessories' ? (
                   <Headphones className="h-4 w-4 text-[#b88b1e] shrink-0" />
+                ) : (
+                  <Plug className="h-4 w-4 text-[#b88b1e] shrink-0" />
                 )}
                 <h2 className="font-bold text-[#0b1322] text-sm truncate">
                   {activeTab === 'phones'
                     ? `ទូរស័ព្ទនៅក្នុងស្តុក (${filteredPhones.length} គ្រឿង)`
-                    : `គ្រឿងបន្លាស់នៅក្នុងស្តុក (${filteredAccessories.length} មុខ)`}
+                    : activeTab === 'accessories'
+                    ? `គ្រឿងបន្លាស់នៅក្នុងស្តុក (${filteredAccessories.length} មុខ)`
+                    : `គ្រឿងបរិក្ខារផ្ទះនៅក្នុងស្តុក (${filteredAppliances.length} មុខ)`}
                 </h2>
               </div>
               <button
@@ -826,15 +889,19 @@ export default function PosPage() {
                   })}
                 </div>
               )
-            ) : filteredAccessories.length === 0 ? (
+            ) : activeCatalogList.length === 0 ? (
               <p className="p-10 text-center text-sm text-slate-400">
                 {searchQuery
-                  ? 'រកមិនឃើញគ្រឿងបន្លាស់ត្រូវនឹងការស្វែងរកទេ'
-                  : 'មិនទាន់មានគ្រឿងបន្លាស់នៅក្នុងស្តុកទេ'}
+                  ? activeTab === 'accessories'
+                    ? 'រកមិនឃើញគ្រឿងបន្លាស់ត្រូវនឹងការស្វែងរកទេ'
+                    : 'រកមិនឃើញគ្រឿងបរិក្ខារផ្ទះត្រូវនឹងការស្វែងរកទេ'
+                  : activeTab === 'accessories'
+                  ? 'មិនទាន់មានគ្រឿងបន្លាស់នៅក្នុងស្តុកទេ'
+                  : 'មិនទាន់មានគ្រឿងបរិក្ខារផ្ទះនៅក្នុងស្តុកទេ'}
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-4">
-                {filteredAccessories.map((acc) => {
+                {activeCatalogList.map((acc) => {
                   const inCartItem = cart.find((c) => c.key === `acc-${acc.id}`);
                   return (
                     <div
@@ -856,6 +923,8 @@ export default function PosPage() {
                                 e.currentTarget.style.display = 'none';
                               }}
                             />
+                          ) : activeTab === 'appliances' ? (
+                            <Plug className="h-7 w-7 text-slate-300" />
                           ) : (
                             <Headphones className="h-7 w-7 text-slate-300" />
                           )}
