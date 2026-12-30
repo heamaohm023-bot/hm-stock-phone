@@ -47,12 +47,15 @@ interface QuickColorOption {
 }
 
 const SUPPLIERS = [
+  'ផ្គត់ផ្គង់ដោយហាងផ្ទាល់',
   'អ្នកផ្គត់ផ្គង់ក្នុងស្រុក',
   'ហាងបោះដុំភ្នំពេញ',
   'នាំចូលផ្ទាល់',
   'ដៃគូប្តូរគ្រឿង',
   'ផ្សេងៗ',
 ];
+
+const DEFAULT_SUPPLIER = SUPPLIERS[1]; // 'អ្នកផ្គត់ផ្គង់ក្នុងស្រុក'
 
 const ACCESSORY_SUBCATEGORY_GROUPS = [
   {
@@ -285,7 +288,7 @@ const NON_PHONE_PRESET_IMAGES = [
 function parseCombinedNotes(raw?: string | null) {
   if (!raw) {
     return {
-      supplier: SUPPLIERS[0],
+      supplier: DEFAULT_SUPPLIER,
       purchaseDate: '',
       applianceType: APPLIANCE_SUBCATEGORIES[0],
       accessoryType: ACCESSORY_SUBCATEGORIES[0],
@@ -295,7 +298,7 @@ function parseCombinedNotes(raw?: string | null) {
     };
   }
   const parts = raw.split(' | ').map((s) => s.trim());
-  let supplier = SUPPLIERS[0];
+  let supplier = DEFAULT_SUPPLIER;
   let purchaseDate = '';
   let applianceType = APPLIANCE_SUBCATEGORIES[0];
   let accessoryType = ACCESSORY_SUBCATEGORIES[0];
@@ -478,7 +481,7 @@ function StockInContent() {
   const [costPrice, setCostPrice] = useState('');
   const [sellPrice, setSellPrice] = useState('');
   const [status, setStatus] = useState('in_stock');
-  const [supplier, setSupplier] = useState(SUPPLIERS[0]);
+  const [supplier, setSupplier] = useState(DEFAULT_SUPPLIER);
   const [imageUrl, setImageUrl] = useState('');
   const [imageBroken, setImageBroken] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -746,7 +749,7 @@ function StockInContent() {
     setCostPrice('');
     setSellPrice('');
     setStatus('in_stock');
-    setSupplier(SUPPLIERS[0]);
+    setSupplier(DEFAULT_SUPPLIER);
     setImageUrl('');
     setImageBroken(false);
     setNotes('');
