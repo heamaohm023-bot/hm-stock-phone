@@ -8,6 +8,7 @@ import {
   Smartphone,
   Headphones,
   Plug,
+  Wrench,
   Plus,
   Minus,
   CheckCircle2,
@@ -55,12 +56,27 @@ interface AccessoryUnit {
   image_url?: string | null;
 }
 
+interface RepairTicketOption {
+  id: string;
+  ticket_no: string;
+  customer_name: string;
+  customer_phone: string;
+  device_type: 'phone' | 'accessory' | 'appliance';
+  brand?: string | null;
+  model_name: string;
+  issue_summary: string;
+  status: string;
+  total_price: number;
+  deposit_amount: number;
+}
+
 interface CartItem {
   key: string;
-  item_type: 'phone' | 'accessory';
+  item_type: 'phone' | 'accessory' | 'repair';
   id: string;
   phone_unit_id?: string;
   accessory_id?: string;
+  repair_ticket_id?: string;
   title: string;
   subtitle: string;
   imei?: string;
@@ -90,7 +106,7 @@ interface InvoiceData {
 }
 
 type PaymentMethod = 'cash' | 'aba' | 'installment' | 'other';
-type CatalogTab = 'phones' | 'accessories' | 'appliances';
+type CatalogTab = 'phones' | 'accessories' | 'appliances' | 'repairs';
 
 const SALESPERSONS = ['ហ៊ា ម៉ៅ (ម្ចាស់ហាង)', 'បុគ្គលិក A', 'បុគ្គលិក B'];
 
@@ -109,6 +125,14 @@ const BANK_QR_LIST = [
   { id: 'acleda', label: 'ACLEDA', file: '/acleda-qr.jpg' },
   { id: 'wing', label: 'Wing Bank', file: '/wing-qr.jpg' },
 ];
+
+const REPAIR_STATUS_LABEL: Record<string, string> = {
+  received: 'ទទួលថ្មី',
+  checking: 'កំពុងត្រួតពិនិត្យ',
+  waiting_parts: 'រង់ចាំគ្រឿង',
+  repairing: 'កំពុងជួសជុល',
+  ready: 'ជួសជុលរួចរាល់',
+};
 
 function getPhonePreviewSrc(phone: PhoneUnit): string {
   return (phone.image_url || phone.models?.image_url || '').trim();
@@ -137,6 +161,7 @@ export default function PosPage() {
   const [activeTab, setActiveTab] = useState<CatalogTab>('phones');
   const [phones, setPhones] = useState<PhoneUnit[]>([]);
   const [accessories, setAccessories] = useState<AccessoryUnit[]>([]);
+  const [repairs, setRepairs] = useState<RepairTicketOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -230,12 +255,19 @@ export default function PosPage() {
     setLoading(true);
     try {
       const authHeaders = await getStaffAuthHeaders();
-      const res = await fetch('/api/pos', {
-        headers: authHeaders,
-        cache: 'no-store',
-      });
-      const json = await res.json();
-      if (res.ok && json.data) {
+      const [posRes, repRes] = await Promise.all([
+        fetch('/api/pos', { headers: authHeaders, cache: 'no-store' }),
+        supabase
+          .from('repair_tickets')
+          .select(
+            'id, ticket_no, customer_name, customer_phone, device_type, brand, model_name, issue_summary, status, total_price, deposit_amount'
+          )
+          .not('status', 'in', '("picked_up","cancelled")')
+          .order('created_at', { ascending: false }),
+      ]);
+
+      const json = await posRes.json();
+      if (posRes.ok && json.data) {
         setPhones(json.data as PhoneUnit[]);
         setAccessories((json.accessories || []) as AccessoryUnit[]);
       } else {
@@ -243,6 +275,10 @@ export default function PosPage() {
           type: 'error',
           text: json?.error || 'មិនអាចទាញទិន្នន័យស្តុកបានទេ',
         });
+      }
+
+      if (repRes.data) {
+        setRepairs(repRes.data as RepairTicketOption[]);
       }
     } catch {
       setMessage({
@@ -308,6 +344,15 @@ export default function PosPage() {
     });
   }, [applianceOnly, searchQuery]);
 
+  const filteredRepairs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return repairs;
+    return repairs.filter((r) => {
+      const title = `${r.ticket_no} ${r.customer_name} ${r.customer_phone} ${r.brand || ''} ${r.model_name} ${r.issue_summary}`.toLowerCase();
+      return title.includes(q);
+    });
+  }, [repairs, searchQuery]);
+
   const activeCatalogList =
     activeTab === 'accessories' ? filteredAccessories : filteredAppliances;
 
@@ -316,7 +361,9 @@ export default function PosPage() {
       ? filteredPhones.length
       : activeTab === 'accessories'
       ? filteredAccessories.length
-      : filteredAppliances.length;
+      : activeTab === 'appliances'
+      ? filteredAppliances.length
+      : filteredRepairs.length;
 
   function addPhoneToCart(phone: PhoneUnit) {
     setMessage(null);
@@ -378,11 +425,42 @@ export default function PosPage() {
     setMessage({ type: 'success', text: `បានដាក់ ${acc.name} ចូលកន្ត្រក` });
   }
 
+  function addRepairToCart(rep: RepairTicketOption) {
+    setMessage(null);
+    const key = `repair-${rep.id}`;
+    if (cart.some((item) => item.key === key)) {
+      setMessage({ type: 'error', text: `សំបុត្រ ${rep.ticket_no} មាននៅក្នុងកន្ត្រករួចហើយ!` });
+      return;
+    }
+    const balanceDue = Math.max(
+      0,
+      Number(rep.total_price || 0) - Number(rep.deposit_amount || 0)
+    );
+    const deviceLabel = `${rep.brand ? `${rep.brand} ` : ''}${rep.model_name}`.trim();
+    setCart((prev) => [
+      ...prev,
+      {
+        key,
+        item_type: 'repair',
+        id: rep.id,
+        repair_ticket_id: rep.id,
+        title: `ជួសជុល: ${deviceLabel}`,
+        subtitle: `${rep.ticket_no} • ${rep.issue_summary}`,
+        qty: 1,
+        maxQty: 1,
+        sell_price: balanceDue,
+      },
+    ]);
+    if (!customerName.trim() && rep.customer_name) setCustomerName(rep.customer_name);
+    if (!customerPhone.trim() && rep.customer_phone) setCustomerPhone(rep.customer_phone);
+    setMessage({ type: 'success', text: `បានដាក់សំបុត្រ ${rep.ticket_no} ចូលកន្ត្រក` });
+  }
+
   function updateCartQty(key: string, delta: number) {
     setCart((prev) =>
       prev
         .map((item) => {
-          if (item.key !== key || item.item_type === 'phone') return item;
+          if (item.key !== key || item.item_type !== 'accessory') return item;
           const nextQty = item.qty + delta;
           if (nextQty <= 0) return null;
           if (nextQty > item.maxQty) {
@@ -410,6 +488,11 @@ export default function PosPage() {
         setSearchQuery('');
       } else {
         setMessage({ type: 'error', text: 'រកមិនឃើញទូរស័ព្ទដែលមាន IMEI នេះនៅក្នុងស្តុកទេ' });
+      }
+    } else if (activeTab === 'repairs') {
+      if (filteredRepairs.length === 1) {
+        addRepairToCart(filteredRepairs[0]);
+        setSearchQuery('');
       }
     } else if (activeCatalogList.length === 1) {
       addAccessoryToCart(activeCatalogList[0]);
@@ -500,31 +583,61 @@ export default function PosPage() {
       const finalCustomerPhone = customerPhone.trim();
       const authHeaders = await getStaffAuthHeaders();
 
-      const posRes = await fetch('/api/pos', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          invoiceNo,
-          customerName: finalCustomerName,
-          customerPhone: finalCustomerPhone || null,
-          totalAmount,
-          discount: discountNum,
-          paymentMethod,
-          items: cart.map((item) => ({
-            id: item.id,
-            item_type: item.item_type,
-            phone_unit_id: item.phone_unit_id,
-            accessory_id: item.accessory_id,
-            item_name: item.title,
-            qty: item.qty,
-            sell_price: item.sell_price,
-          })),
-        }),
-      });
+      const nonRepairItems = cart.filter((item) => item.item_type !== 'repair');
+      const repairItems = cart.filter((item) => item.item_type === 'repair');
 
-      const posResult = await posRes.json();
-      if (!posRes.ok || !posResult.success) {
-        throw new Error(posResult?.error || 'មិនអាចរក្សាទុកវិក្កយបត្របានទេ');
+      // 1) រក្សាទុកការលក់ទូរស័ព្ទ និងគ្រឿងបន្លាស់/បរិក្ខារផ្ទះតាម /api/pos
+      if (nonRepairItems.length > 0) {
+        const nonRepairTotal = Math.max(
+          0,
+          nonRepairItems.reduce((s, i) => s + Number(i.sell_price || 0) * i.qty, 0) -
+            (repairItems.length === 0 ? discountNum : 0)
+        );
+        const posRes = await fetch('/api/pos', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            invoiceNo,
+            customerName: finalCustomerName,
+            customerPhone: finalCustomerPhone || null,
+            totalAmount: nonRepairTotal,
+            discount: repairItems.length === 0 ? discountNum : 0,
+            paymentMethod,
+            items: nonRepairItems.map((item) => ({
+              id: item.id,
+              item_type: item.item_type,
+              phone_unit_id: item.phone_unit_id,
+              accessory_id: item.accessory_id,
+              item_name: item.title,
+              qty: item.qty,
+              sell_price: item.sell_price,
+            })),
+          }),
+        });
+
+        const posResult = await posRes.json();
+        if (!posRes.ok || !posResult.success) {
+          throw new Error(posResult?.error || 'មិនអាចរក្សាទុកវិក្កយបត្របានទេ');
+        }
+      }
+
+      // 2) ប្តូរស្ថានភាពសំបុត្រជួសជុលទៅ picked_up (ប្រគល់រួច)
+      if (repairItems.length > 0) {
+        const nowIso = new Date().toISOString();
+        for (const rItem of repairItems) {
+          if (!rItem.repair_ticket_id) continue;
+          await supabase
+            .from('repair_tickets')
+            .update({ status: 'picked_up', picked_up_at: nowIso, updated_at: nowIso })
+            .eq('id', rItem.repair_ticket_id);
+
+          await supabase.from('repair_logs').insert({
+            ticket_id: rItem.repair_ticket_id,
+            status: 'picked_up',
+            message: `ទូទាត់ប្រាក់តាម POS (${invoiceNo}) — $${Number(rItem.sell_price).toLocaleString()}`,
+            created_by: salesperson,
+          });
+        }
       }
 
       try {
@@ -542,11 +655,13 @@ export default function PosPage() {
           `🧑‍💼 អ្នកលក់: ${salesperson}`,
           `🛡️ ធានា: ${warrantyMonths === '0' ? 'គ្មានធានា' : `${warrantyMonths} ខែ`}`,
           freebiesNote.trim() ? `🎁 កាដូថែម: ${freebiesNote.trim()}` : null,
-          cart.length > 1 || firstItem.item_type === 'accessory'
+          cart.length > 1 || firstItem.item_type !== 'phone'
             ? `━━━━━━━━━━━━━━\n📋 បញ្ជី:\n${cart
                 .map((i) =>
                   i.item_type === 'phone'
                     ? `• ${i.title} (${i.subtitle}) IMEI: ${i.imei} - $${Number(i.sell_price).toLocaleString()}`
+                    : i.item_type === 'repair'
+                    ? `• ${i.title} (${i.subtitle}) - $${Number(i.sell_price).toLocaleString()}`
                     : `• ${i.title} x${i.qty} - $${(Number(i.sell_price) * i.qty).toLocaleString()}`
                 )
                 .join('\n')}`
@@ -591,7 +706,7 @@ export default function PosPage() {
 
       setMessage({
         type: 'success',
-        text: `លក់ជោគជ័យ! វិក្កយបត្រ ${invoiceNo} — សរុប $${totalAmount.toLocaleString()}`,
+        text: `ទូទាត់ជោគជ័យ! វិក្កយបត្រ ${invoiceNo} — សរុប $${totalAmount.toLocaleString()}`,
       });
 
       setCart([]);
@@ -645,7 +760,7 @@ export default function PosPage() {
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-[#0b1322]">លក់ចេញ (POS)</h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទ គ្រឿងបន្លាស់ និងគ្រឿងបរិក្ខារផ្ទះដើម្បីដាក់ចូលកន្ត្រក
+            ស្កេន IMEI ឬជ្រើសរើសទូរស័ព្ទ គ្រឿងបន្លាស់ គ្រឿងបរិក្ខារផ្ទះ និងសំបុត្រជួសជុល
           </p>
         </div>
         <button
@@ -742,6 +857,18 @@ export default function PosPage() {
               <Plug className="h-3.5 w-3.5" />
               <span>គ្រឿងបរិក្ខារផ្ទះ ({applianceOnly.length})</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('repairs')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition ${
+                activeTab === 'repairs'
+                  ? 'bg-[#0b1322] text-[#fceabb]'
+                  : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span>ជួសជុល ({repairs.length})</span>
+            </button>
           </div>
 
           <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2.5 min-w-0">
@@ -756,7 +883,9 @@ export default function PosPage() {
                     ? 'ស្វែងរក IMEI ឬស្វែងរកតាមម៉ូដែល ពណ៌...'
                     : activeTab === 'accessories'
                     ? 'ស្វែងរកស្រោម កញ្ចក់ការពារ ខ្សែសាក កាស...'
-                    : 'ស្វែងរកគ្រឿងបរិក្ខារផ្ទះ ម៉ាក ឬប្រភេទ...'
+                    : activeTab === 'appliances'
+                    ? 'ស្វែងរកគ្រឿងបរិក្ខារផ្ទះ ម៉ាក ឬប្រភេទ...'
+                    : 'ស្វែងរកលេខសំបុត្រ ឈ្មោះភ្ញៀវ លេខទូរស័ព្ទ...'
                 }
                 className="w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 py-3 text-sm shadow-sm focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/20 focus:outline-none transition"
               />
@@ -781,15 +910,19 @@ export default function PosPage() {
                   <Smartphone className="h-4 w-4 text-[#0b1322] shrink-0" />
                 ) : activeTab === 'accessories' ? (
                   <Headphones className="h-4 w-4 text-[#b88b1e] shrink-0" />
-                ) : (
+                ) : activeTab === 'appliances' ? (
                   <Plug className="h-4 w-4 text-[#b88b1e] shrink-0" />
+                ) : (
+                  <Wrench className="h-4 w-4 text-[#b88b1e] shrink-0" />
                 )}
                 <h2 className="font-bold text-[#0b1322] text-sm truncate">
                   {activeTab === 'phones'
                     ? `ទូរស័ព្ទនៅក្នុងស្តុក (${filteredPhones.length} គ្រឿង)`
                     : activeTab === 'accessories'
                     ? `គ្រឿងបន្លាស់នៅក្នុងស្តុក (${filteredAccessories.length} មុខ)`
-                    : `គ្រឿងបរិក្ខារផ្ទះនៅក្នុងស្តុក (${filteredAppliances.length} មុខ)`}
+                    : activeTab === 'appliances'
+                    ? `គ្រឿងបរិក្ខារផ្ទះនៅក្នុងស្តុក (${filteredAppliances.length} មុខ)`
+                    : `សំបុត្រជួសជុលមិនទាន់ប្រគល់ (${filteredRepairs.length})`}
                 </h2>
               </div>
               <button
@@ -866,6 +999,85 @@ export default function PosPage() {
                           type="button"
                           disabled={inCart}
                           onClick={() => addPhoneToCart(phone)}
+                          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                            inCart
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                              : 'bg-[#0b1322] text-white hover:bg-slate-800 border border-[#d4af37]/30'
+                          }`}
+                        >
+                          {inCart ? (
+                            <>
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                              <span>នៅក្នុងកន្ត្រកហើយ</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-4 w-4 text-[#d4af37]" />
+                              <span>ដាក់ចូលកន្ត្រក</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : activeTab === 'repairs' ? (
+              filteredRepairs.length === 0 ? (
+                <p className="p-10 text-center text-sm text-slate-400">
+                  {searchQuery
+                    ? 'រកមិនឃើញសំបុត្រជួសជុលត្រូវនឹងការស្វែងរកទេ'
+                    : 'មិនមានសំបុត្រជួសជុលកំពុងរង់ចាំទូទាត់ទេ'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 sm:p-4">
+                  {filteredRepairs.map((rep) => {
+                    const inCart = cart.some((c) => c.key === `repair-${rep.id}`);
+                    const balanceDue = Math.max(
+                      0,
+                      Number(rep.total_price || 0) - Number(rep.deposit_amount || 0)
+                    );
+                    const deviceLabel = `${rep.brand ? `${rep.brand} ` : ''}${rep.model_name}`.trim();
+                    return (
+                      <div
+                        key={rep.id}
+                        className={`rounded-2xl border p-3.5 sm:p-4 flex flex-col justify-between gap-3 transition min-w-0 ${
+                          inCart
+                            ? 'border-[#d4af37] bg-amber-50/30 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-[#d4af37]/60 hover:shadow-md'
+                        }`}
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold text-[#b88b1e]">
+                              {rep.ticket_no}
+                            </span>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                              {REPAIR_STATUS_LABEL[rep.status] || rep.status}
+                            </span>
+                          </div>
+                          <h3 className="font-bold text-[#0b1322] text-sm truncate">
+                            {deviceLabel}
+                          </h3>
+                          <p className="text-xs text-slate-500 truncate">
+                            {rep.customer_name} • {rep.customer_phone}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">{rep.issue_summary}</p>
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-[11px] text-slate-400">
+                              សរុប ${Number(rep.total_price || 0).toLocaleString()} • កក់ $
+                              {Number(rep.deposit_amount || 0).toLocaleString()}
+                            </span>
+                            <span className="font-bold text-emerald-600 text-base">
+                              ${balanceDue.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={inCart}
+                          onClick={() => addRepairToCart(rep)}
                           className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
                             inCart
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
@@ -1013,6 +1225,8 @@ export default function PosPage() {
                             e.currentTarget.style.display = 'none';
                           }}
                         />
+                      ) : item.item_type === 'repair' ? (
+                        <Wrench className="h-4 w-4 text-[#b88b1e]" />
                       ) : item.item_type === 'accessory' ? (
                         <Headphones className="h-4 w-4 text-slate-300" />
                       ) : (
